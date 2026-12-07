@@ -1,14 +1,13 @@
+import { lazy, Suspense } from 'react';
 import { useGameStore } from '../../game/gameState';
 import { Crosshair } from './Crosshair';
 import { ScoreBoard } from './ScoreBoard';
 import { AmmoHUD } from './AmmoHUD';
 import { ControlsPanel } from './ControlsPanel';
 import { MainMenu } from './MainMenu';
-import { GameOver } from './GameOver';
 import { TopBar } from './TopBar';
 import { RoundTransition } from './RoundTransition';
 import { PauseMenu } from './PauseMenu';
-import { LevelMap } from './LevelMap';
 import { PowerSelection, ActivePowersBar } from './PowerSelection';
 import { BossBar } from './BossBar';
 import { FpsCounter } from './FpsCounter';
@@ -18,7 +17,13 @@ import { TouchControls } from './TouchControls';
 import { PTZOpticsOverlay } from './PTZOpticsOverlay';
 import { AchievementToast } from './AchievementToast';
 import { CinematicDirector } from './CinematicDirector';
+import { LoadingOverlay } from './LoadingOverlay';
 import { AnimatePresence } from 'framer-motion';
+
+const GameOver = lazy(() => import('./GameOver').then((m) => ({ default: m.GameOver })));
+const LevelMap = lazy(() => import('./LevelMap').then((m) => ({ default: m.LevelMap })));
+const VictoryScreen = lazy(() => import('./VictoryScreen').then((m) => ({ default: m.VictoryScreen })));
+const ArmoryModal = lazy(() => import('./ArmoryModal').then((m) => ({ default: m.ArmoryModal })));
 
 interface GameHUDProps {
   touchControlsEnabled: boolean;
@@ -26,6 +31,8 @@ interface GameHUDProps {
 
 export const GameHUD = ({ touchControlsEnabled }: GameHUDProps) => {
   const mode = useGameStore((state) => state.mode);
+  const isArmoryOpen = useGameStore((state) => state.isArmoryOpen);
+  const setArmoryOpen = useGameStore((state) => state.setArmoryOpen);
   const showFps = useGameStore((state) => state.preferences.showFps);
   const hudEffects = useGameStore((state) => state.preferences.hudEffects);
 
@@ -34,6 +41,7 @@ export const GameHUD = ({ touchControlsEnabled }: GameHUDProps) => {
       {showFps && <FpsCounter />}
       <AchievementToast />
       <CinematicDirector />
+      <LoadingOverlay />
 
       {/* Subtle Global AAA Effects */}
       {hudEffects && (
@@ -43,7 +51,7 @@ export const GameHUD = ({ touchControlsEnabled }: GameHUDProps) => {
         </>
       )}
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence>
         {mode === 'MENU' && (
           <div key="menu" className="pointer-events-auto absolute inset-0 z-30">
              <MainMenu />
@@ -75,16 +83,36 @@ export const GameHUD = ({ touchControlsEnabled }: GameHUDProps) => {
 
         {mode === 'GAMEOVER' && (
           <div key="gameover" className="pointer-events-auto absolute inset-0 z-30">
-             <GameOver />
+            <Suspense fallback={null}>
+              <GameOver />
+            </Suspense>
+          </div>
+        )}
+
+        {mode === 'VICTORY' && (
+          <div key="victory" className="pointer-events-auto absolute inset-0 z-30">
+            <Suspense fallback={null}>
+              <VictoryScreen />
+            </Suspense>
           </div>
         )}
 
         {mode === 'LEVEL_MAP' && (
           <div key="levelmap" className="pointer-events-auto absolute inset-0 z-30">
-             <LevelMap />
+            <Suspense fallback={null}>
+              <LevelMap />
+            </Suspense>
           </div>
         )}
       </AnimatePresence>
+
+      {(mode === 'MENU' || mode === 'LEVEL_MAP') && isArmoryOpen && (
+        <div className="pointer-events-auto">
+          <Suspense fallback={null}>
+            <ArmoryModal isOpen={isArmoryOpen} onClose={() => setArmoryOpen(false)} />
+          </Suspense>
+        </div>
+      )}
     </div>
   );
 };

@@ -23,7 +23,22 @@ export interface GamepadState {
   };
 }
 
-const applyDeadzone = (value: number, deadzone = GAME_CONFIG.gamepad.deadzone) => {
+const DEFAULT_AXES = { leftX: 0, leftY: 0, rightX: 0, rightY: 0 };
+const DEFAULT_BUTTONS = {
+  rt: 0,
+  lt: 0,
+  a: false,
+  b: false,
+  x: false,
+  y: false,
+  lb: false,
+  rb: false,
+  start: false,
+  view: false,
+};
+
+const applyDeadzone = (value: number | undefined, deadzone = GAME_CONFIG.gamepad.deadzone) => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
   return Math.abs(value) < deadzone ? 0 : value;
 };
 
@@ -33,39 +48,31 @@ export const useGamepad = () => {
     connected: typeof navigator !== 'undefined' &&
       typeof navigator.getGamepads === 'function' &&
       Array.from(navigator.getGamepads()).some((gamepad) => gamepad !== null),
-    axes: { leftX: 0, leftY: 0, rightX: 0, rightY: 0 },
-    buttons: { rt: 0, lt: 0, a: false, b: false, x: false, y: false, lb: false, rb: false, start: false, view: false }
+    axes: { ...DEFAULT_AXES },
+    buttons: { ...DEFAULT_BUTTONS },
   });
 
   useEffect(() => {
     const handleGamepadConnected = (e: GamepadEvent) => {
-      console.log('Gamepad connected at index %d: %s. %d buttons, %d axes.',
-        e.gamepad.index, e.gamepad.id,
-        e.gamepad.buttons.length, e.gamepad.axes.length);
-      
-      // Standard Xbox controller mapping
-      if (e.gamepad.mapping === 'standard') {
-        gamepadIndexRef.current = e.gamepad.index;
-        setGamepadState(s => ({ ...s, connected: true }));
-      } else {
-         // Also accept non standard if it's the only one
-         gamepadIndexRef.current = e.gamepad.index;
-         setGamepadState(s => ({ ...s, connected: true }));
-      }
+      gamepadIndexRef.current = e.gamepad.index;
+      setGamepadState((s) => ({ ...s, connected: true }));
     };
 
     const handleGamepadDisconnected = (e: GamepadEvent) => {
       if (e.gamepad.index === gamepadIndexRef.current) {
-        console.log('Gamepad disconnected');
         gamepadIndexRef.current = null;
-        setGamepadState(s => ({ ...s, connected: false }));
+        setGamepadState({
+          connected: false,
+          axes: { ...DEFAULT_AXES },
+          buttons: { ...DEFAULT_BUTTONS },
+        });
       }
     };
 
     window.addEventListener("gamepadconnected", handleGamepadConnected);
     window.addEventListener("gamepaddisconnected", handleGamepadDisconnected);
 
-    const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const gamepads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
     for (let i = 0; i < gamepads.length; i++) {
       if (gamepads[i]) {
         gamepadIndexRef.current = gamepads[i]!.index;
@@ -83,26 +90,33 @@ export const useGamepad = () => {
 };
 
 export const getGamepadInput = (index: number | null) => {
-    if (index === null) return null;
-    const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const gamepad = gamepads[index];
-    
-    if (!gamepad) return null;
+  if (index === null || typeof navigator === 'undefined' || !navigator.getGamepads) return null;
+  const gamepads = navigator.getGamepads();
+  const gamepad = gamepads?.[index];
 
-    return {
-      leftX: applyDeadzone(gamepad.axes[0]),
-      leftY: applyDeadzone(gamepad.axes[1]),
-      rightX: applyDeadzone(gamepad.axes[2]),
-      rightY: applyDeadzone(gamepad.axes[3]),
-      a: gamepad.buttons[0]?.pressed || false,
-      b: gamepad.buttons[1]?.pressed || false,
-      x: gamepad.buttons[2]?.pressed || false,
-      y: gamepad.buttons[3]?.pressed || false,
-      lb: gamepad.buttons[4]?.pressed || false,
-      rb: gamepad.buttons[5]?.pressed || false,
-      lt: gamepad.buttons[6]?.value || 0,
-      rt: gamepad.buttons[7]?.value || 0,
-      view: gamepad.buttons[8]?.pressed || false,
-      start: gamepad.buttons[9]?.pressed || false,
-    };
-}
+  if (!gamepad) return null;
+
+  const axes = gamepad.axes ?? [];
+  const buttons = gamepad.buttons ?? [];
+
+  return {
+    leftX: applyDeadzone(axes[0]),
+    leftY: applyDeadzone(axes[1]),
+    rightX: applyDeadzone(axes[2]),
+    rightY: applyDeadzone(axes[3]),
+    a: Boolean(buttons[0]?.pressed),
+    b: Boolean(buttons[1]?.pressed),
+    x: Boolean(buttons[2]?.pressed),
+    y: Boolean(buttons[3]?.pressed),
+    lb: Boolean(buttons[4]?.pressed),
+    rb: Boolean(buttons[5]?.pressed),
+    lt: typeof buttons[6]?.value === 'number' && Number.isFinite(buttons[6].value) ? buttons[6].value : 0,
+    rt: typeof buttons[7]?.value === 'number' && Number.isFinite(buttons[7].value) ? buttons[7].value : 0,
+    view: Boolean(buttons[8]?.pressed),
+    start: Boolean(buttons[9]?.pressed),
+    dpadUp: Boolean(buttons[12]?.pressed),
+    dpadDown: Boolean(buttons[13]?.pressed),
+    dpadLeft: Boolean(buttons[14]?.pressed),
+    dpadRight: Boolean(buttons[15]?.pressed),
+  };
+};

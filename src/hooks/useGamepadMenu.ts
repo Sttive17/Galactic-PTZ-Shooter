@@ -49,15 +49,17 @@ export function useGamepadMenu({
 
       if (activeGp) {
         const threshold = 0.55;
-        const lsX = activeGp.axes[0] || 0;
-        const lsY = activeGp.axes[1] || 0;
-        const dUp = activeGp.buttons[12]?.pressed || false;
-        const dDown = activeGp.buttons[13]?.pressed || false;
-        const dLeft = activeGp.buttons[14]?.pressed || false;
-        const dRight = activeGp.buttons[15]?.pressed || false;
+        const axes = activeGp.axes ?? [];
+        const buttons = activeGp.buttons ?? [];
+        const lsX = typeof axes[0] === 'number' && Number.isFinite(axes[0]) ? axes[0] : 0;
+        const lsY = typeof axes[1] === 'number' && Number.isFinite(axes[1]) ? axes[1] : 0;
+        const dUp = Boolean(buttons[12]?.pressed);
+        const dDown = Boolean(buttons[13]?.pressed);
+        const dLeft = Boolean(buttons[14]?.pressed);
+        const dRight = Boolean(buttons[15]?.pressed);
 
-        const aPressed = activeGp.buttons[0]?.pressed || false;
-        const bPressed = activeGp.buttons[1]?.pressed || false;
+        const aPressed = Boolean(buttons[0]?.pressed);
+        const bPressed = Boolean(buttons[1]?.pressed);
 
         // Navigation input
         let delta = 0;
@@ -92,13 +94,20 @@ export function useGamepadMenu({
           onBack?.();
         }
         wasBPressedRef.current = bPressed;
+      } else {
+        wasAPressedRef.current = false;
+        wasBPressedRef.current = false;
       }
 
       rafId = requestAnimationFrame(poll);
     };
 
     rafId = requestAnimationFrame(poll);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      wasAPressedRef.current = false;
+      wasBPressedRef.current = false;
+    };
   }, [enabled, itemCount, axis, onSelect, onBack]);
 
   return { selectedIndex, setSelectedIndex };

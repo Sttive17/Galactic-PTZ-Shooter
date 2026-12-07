@@ -54,6 +54,11 @@ export const SettingsPanel = ({
     initAudio();
   }, []);
   const noticeTimerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -69,20 +74,20 @@ export const SettingsPanel = ({
   }, []);
 
   useEffect(() => {
-    if (!onClose || !isOpen) return;
+    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.key === 'Escape' || e.code === 'Escape') && !e.repeat) {
+      if ((e.key === 'Escape' || e.code === 'Escape') && !e.repeat && onCloseRef.current) {
         e.preventDefault();
         e.stopImmediatePropagation();
         playSound('ui');
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [onClose, isOpen]);
+  }, [isOpen]);
 
   const applyGraphicsPatch = (patch: Partial<GraphicsConfig>) => {
     const next = { ...settings.graphics, ...patch };
@@ -499,6 +504,31 @@ export const SettingsPanel = ({
                   })}
                 </div>
               </div>
+
+              {/* Opt-in Auto-Quality Dynamic FPS Scaler */}
+              <div className="flex items-center justify-between p-2.5 rounded bg-slate-950/40 border border-slate-800/80">
+                <div>
+                  <span className="text-white font-medium">AUTO-CALIDAD (FPS DINÁMICO)</span>
+                  <p className="text-[10px] text-slate-400">
+                    Ajusta la escala DPR y partículas en combate si los FPS bajan de 28.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="auto-quality-toggle"
+                  onClick={() => {
+                    playSound('ui');
+                    setGraphicsConfig({ autoQuality: !settings.graphics.autoQuality });
+                  }}
+                  className={`px-3 py-1 text-[11px] font-bold rounded border cursor-pointer ${
+                    settings.graphics.autoQuality
+                      ? 'border-emerald-500 bg-emerald-950/60 text-emerald-300'
+                      : 'border-slate-700 bg-slate-800/50 text-slate-400'
+                  }`}
+                >
+                  {settings.graphics.autoQuality ? 'ACTIVADA' : 'DESACTIVADA'}
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -652,7 +682,33 @@ export const SettingsPanel = ({
         {/* Tab 3: AUDIO & CONTROLS */}
         {activeTab === 'AUDIO_CONTROLS' && (
           <div className="space-y-4 text-xs font-mono py-1">
-            {/* Audio Volumes */}
+            {/* Sensitivity (index 0 range input) */}
+            <div className="p-4 rounded-xl bg-slate-950/50 border border-slate-800">
+              <div className="flex justify-between items-center mb-2">
+                <label className="text-xs text-cyan-400 font-bold tracking-wider">
+                  SENSIBILIDAD DE CÁMARA (PTZ / RATÓN / XBOX)
+                </label>
+                <span className="text-sm font-orbitron text-white">
+                  {currentSensitivity.toFixed(1)}x
+                </span>
+              </div>
+              <input
+                type="range"
+                min="0.1"
+                max="3.0"
+                step="0.1"
+                value={currentSensitivity}
+                onChange={(e) => setSensitivity(parseFloat(e.target.value))}
+                className="w-full accent-cyan-400 bg-slate-800 h-1.5 appearance-none rounded-full outline-none cursor-pointer"
+              />
+              <div className="flex justify-between text-[10px] text-slate-500 mt-1 font-mono">
+                <span>Lenta (0.1x)</span>
+                <span>Media (1.0x)</span>
+                <span>Rápida (3.0x)</span>
+              </div>
+            </div>
+
+            {/* Audio Volumes (indices 1=master, 2=music, 3=sfx) */}
             <div className="p-4 rounded-xl bg-slate-950/50 border border-slate-800 space-y-4">
               {/* Master Volume + Mute */}
               <div>
@@ -758,32 +814,6 @@ export const SettingsPanel = ({
                 >
                   {preferences.voiceEnabled ? 'ACTIVADA' : 'DESACTIVADA'}
                 </button>
-              </div>
-            </div>
-
-            {/* Sensitivity */}
-            <div className="p-4 rounded-xl bg-slate-950/50 border border-slate-800">
-              <div className="flex justify-between items-center mb-2">
-                <label className="text-xs text-cyan-400 font-bold tracking-wider">
-                  SENSIBILIDAD DE CÁMARA (PTZ / RATÓN / XBOX)
-                </label>
-                <span className="text-sm font-orbitron text-white">
-                  {currentSensitivity.toFixed(1)}x
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0.1"
-                max="3.0"
-                step="0.1"
-                value={currentSensitivity}
-                onChange={(e) => setSensitivity(parseFloat(e.target.value))}
-                className="w-full accent-cyan-400 bg-slate-800 h-1.5 appearance-none rounded-full outline-none cursor-pointer"
-              />
-              <div className="flex justify-between text-[10px] text-slate-500 mt-1 font-mono">
-                <span>Lenta (0.1x)</span>
-                <span>Media (1.0x)</span>
-                <span>Rápida (3.0x)</span>
               </div>
             </div>
 

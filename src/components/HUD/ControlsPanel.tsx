@@ -2,16 +2,15 @@ import { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useGameStore } from '../../game/gameState';
 import { SceneState } from '../../game/sceneState';
+import { ARENA_CENTER_Z, ARENA_MAX_RADIUS } from '../../game/config';
 import { CHAPTER_META } from '../../game/mapGenerator';
 import * as THREE from 'three';
 
 const RADAR_SIZE = 208;
 const RADAR_HALF = RADAR_SIZE / 2;
-const ARENA_CENTER_Z = -10;
-const ARENA_RADIUS = 58;
-const WORLD_TO_RADAR = (RADAR_HALF - 8) / ARENA_RADIUS;
+const WORLD_TO_RADAR = (RADAR_HALF - 8) / ARENA_MAX_RADIUS;
 const PORTAL_X = 0;
-const PORTAL_Z = -10;
+const PORTAL_Z = ARENA_CENTER_Z;
 
 export const ControlsPanel = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -21,8 +20,15 @@ export const ControlsPanel = () => {
 
   useEffect(() => {
     let rafId = 0;
+    let lastRenderTime = 0;
 
     const renderRadar = (timeMs: number) => {
+      if (timeMs - lastRenderTime < 30) {
+        rafId = requestAnimationFrame(renderRadar);
+        return;
+      }
+      lastRenderTime = timeMs;
+
       const canvas = canvasRef.current;
       if (canvas) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -128,11 +134,74 @@ export const ControlsPanel = () => {
             ctx.fill();
           }
 
+          // Interactive Nodes (Secret Cache, Tactical Relays, Plasma Barrels) & Secret Zones
+          for (const zone of SceneState.secretZones) {
+            if (zone.discovered) continue;
+            const zx = RADAR_HALF + zone.pos[0] * WORLD_TO_RADAR;
+            const zy = RADAR_HALF + (zone.pos[2] - ARENA_CENTER_Z) * WORLD_TO_RADAR;
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+            ctx.beginPath();
+            ctx.arc(zx, zy, 5.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.moveTo(zx, zy - 3.2);
+            ctx.lineTo(zx + 3.2, zy);
+            ctx.lineTo(zx, zy + 3.2);
+            ctx.lineTo(zx - 3.2, zy);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          for (const node of SceneState.interactiveNodes) {
+            const nx = RADAR_HALF + node.pos[0] * WORLD_TO_RADAR;
+            const ny = RADAR_HALF + (node.pos[2] - ARENA_CENTER_Z) * WORLD_TO_RADAR;
+
+            if (node.kind === 'SECRET_CACHE') {
+              if (node.activated) continue;
+              ctx.fillStyle = '#f59e0b';
+              ctx.strokeStyle = '#fef3c7';
+              ctx.lineWidth = 0.8;
+              ctx.beginPath();
+              ctx.moveTo(nx, ny - 3.6);
+              ctx.lineTo(nx + 3.6, ny);
+              ctx.lineTo(nx, ny + 3.6);
+              ctx.lineTo(nx - 3.6, ny);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+            } else if (node.kind === 'RELAY') {
+              ctx.fillStyle = node.activated ? '#34d399' : '#22d3ee';
+              ctx.strokeStyle = '#cffafe';
+              ctx.lineWidth = 0.9;
+              ctx.beginPath();
+              for (let s = 0; s < 6; s++) {
+                const a = (s * Math.PI) / 3;
+                const pxHex = nx + Math.cos(a) * 3.5;
+                const pyHex = ny + Math.sin(a) * 3.5;
+                if (s === 0) ctx.moveTo(pxHex, pyHex);
+                else ctx.lineTo(pxHex, pyHex);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+            } else if (node.kind === 'BARREL' && !node.activated) {
+              ctx.fillStyle = '#fb923c';
+              ctx.fillRect(nx - 2, ny - 2, 4, 4);
+            }
+          }
+
           // Differentiated Targets (Regular, Shield Generator, Boss)
           for (const target of SceneState.targets) {
             if (!target.active) continue;
             const tx = RADAR_HALF + target.position[0] * WORLD_TO_RADAR;
             const ty = RADAR_HALF + (target.position[2] - ARENA_CENTER_Z) * WORLD_TO_RADAR;
+
+            if (target.isInteractive && target.interactiveKind === 'BARREL') {
+              ctx.fillStyle = '#fb923c';
+              ctx.fillRect(tx - 2, ty - 2, 4, 4);
+              continue;
+            }
 
             if (target.isBoss) {
               const bossRingRadius = 6.5 + Math.sin(timeMs * 0.008) * 1.5;
@@ -217,13 +286,13 @@ export const ControlsPanel = () => {
             }
 
             ctx.fillStyle = allyColor;
-            ctx.strokeStyle = '#ecfdf5';
+            ctx.strokeStyle = allyColor;
             ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.moveTo(ax, ay - 4.0);
-            ctx.lineTo(ax + 3.4, ay + 2.8);
-            ctx.lineTo(ax, ay + 1.2);
-            ctx.lineTo(ax - 3.4, ay + 2.8);
+            ctx.moveTo(ax, ay - 5.5);
+            ctx.lineTo(ax + 4.5, ay + 3.8);
+            ctx.lineTo(ax, ay + 1.6);
+            ctx.lineTo(ax - 4.5, ay + 3.8);
             ctx.closePath();
             ctx.fill();
             ctx.stroke();

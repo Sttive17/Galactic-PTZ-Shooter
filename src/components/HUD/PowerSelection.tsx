@@ -224,13 +224,11 @@ export const PowerSelection = () => {
             return (
               <motion.button
                 key={powerId}
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.08, type: 'spring', stiffness: 280, damping: 22 }}
-                whileHover={{ scale: 1.04, y: -6 }}
-                whileTap={{ scale: 0.97 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: index * 0.04, duration: 0.15, ease: 'easeOut' }}
                 onClick={() => handleChoose(powerId)}
-                className={`group glass-panel tech-border border-2 p-6 text-left flex flex-col justify-between min-h-[280px] transition-all cursor-pointer ${style.border} ${style.bg} ${style.glow} ${
+                className={`group glass-panel tech-border border-2 p-6 text-left flex flex-col justify-between min-h-[280px] transition-colors hover:brightness-110 active:brightness-95 cursor-pointer ${style.border} ${style.bg} ${style.glow} ${
                   gamepadState.connected && selectedIndex === index
                     ? 'ring-2 ring-emerald-400 scale-[1.04] shadow-[0_0_30px_rgba(52,211,153,0.7)]'
                     : ''

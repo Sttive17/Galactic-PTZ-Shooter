@@ -2,6 +2,8 @@ import { assert } from './assertions.mjs';
 
 export const GRAPHICS_STORAGE_KEY = 'scifi_fps_graphics_v1';
 export const PREFS_STORAGE_KEY = 'scifi_fps_prefs_v1';
+export const CAMPAIGN_STORAGE_KEY = 'galactic_ptz_campaign_v1';
+export const ARMORY_STORAGE_KEY = 'galactic_ptz_armory_v1';
 
 export function attachErrorTracker(page) {
   const consoleErrors = [];
@@ -186,7 +188,7 @@ export async function chooseFirstPower(page) {
   let chosen = cards.first();
   for (let i = 0; i < count; i++) {
     const text = await cards.nth(i).innerText();
-    if (!/CARGADOR EXTENDIDO/i.test(text)) {
+    if (!/CARGADOR EXTENDIDO|ESCUADR[ÓO]N DE DRONES/i.test(text)) {
       chosen = cards.nth(i);
       break;
     }
@@ -218,7 +220,7 @@ export async function abortToMainMenu(page) {
     await pauseGame(page);
   }
   await abortBtn.first().click();
-  await page.locator('button:has-text("CAMPAÑA")').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('button:has-text("CAMPAÑA")').waitFor({ state: 'visible', timeout: 10000 });
   await waitForFrames(page, 3);
 }
 
@@ -506,4 +508,104 @@ export async function readStorageJson(page, key) {
       return { __rawInvalid: raw };
     }
   }, key);
+}
+
+export async function seedCampaignProgress(page, highestRound = 50, armoryOverrides = null) {
+  await page.addInitScript(
+    ({ campaignKey, armoryKey, maxRound, armory }) => {
+      localStorage.setItem(
+        campaignKey,
+        JSON.stringify({
+          highestRound: maxRound,
+          levelStats: {},
+          nanites: 500,
+          completedChallenges: [],
+          challengeProgress: {
+            kills: 0,
+            crits: 0,
+            secrets: 0,
+            relays: 0,
+            bosses: 0,
+            combo: 1,
+          },
+        })
+      );
+      if (armory) {
+        localStorage.setItem(armoryKey, JSON.stringify(armory));
+      }
+    },
+    {
+      campaignKey: CAMPAIGN_STORAGE_KEY,
+      armoryKey: ARMORY_STORAGE_KEY,
+      maxRound: highestRound,
+      armory: armoryOverrides,
+    }
+  );
+}
+
+export async function choosePowerExcluding(
+  page,
+  excludeRegex = /CARGADOR EXTENDIDO|SMART|AUTO-APUNT|AUTO_LOCK/i
+) {
+  const cards = page.locator('button').filter({ hasText: /\[[123]\]/ });
+  await cards.first().waitFor({ state: 'visible', timeout: 5000 });
+  const count = await cards.count();
+  let chosen = cards.first();
+  for (let i = 0; i < count; i++) {
+    const text = await cards.nth(i).innerText();
+    if (!excludeRegex.test(text)) {
+      chosen = cards.nth(i);
+      break;
+    }
+  }
+  await chosen.click();
+  await page.getByText('ELIGE 1 DE 3 PODERES').waitFor({ state: 'detached', timeout: 5000 });
+  await waitForFrames(page, 4);
+}
+
+export async function startCampaignLevelViaMap(page, level) {
+  const mapBtn = page.locator('button:has-text("MAPA ESTELAR")');
+  await mapBtn.waitFor({ state: 'visible', timeout: 10000 });
+  await mapBtn.click();
+  await page.getByText('SELECCIÓN DE MISIÓN').waitFor({ state: 'visible', timeout: 10000 });
+
+  const padded = String(level).padStart(2, '0');
+  const levelBtn = page
+    .locator('button')
+    .filter({ has: page.locator('span.text-2xl', { hasText: new RegExp(`^${padded}$`) }) })
+    .first();
+  await levelBtn.scrollIntoViewIfNeeded();
+  await levelBtn.waitFor({ state: 'visible', timeout: 5000 });
+  await levelBtn.click();
+  await page.getByText('ELIGE 1 DE 3 PODERES').waitFor({ state: 'visible', timeout: 20000 });
+}
+
+export async function dismissActiveCinematicIfPresent(page) {
+  const skipHint = page.getByText(/\[ESPACIO\] \/ \(A\) SALTAR/i);
+  if (await skipHint.isVisible().catch(() => false)) {
+    await page.keyboard.press('Space');
+    await waitForFrames(page, 4);
+  }
+}
+
+export async function getCrosshairTelemetry(page) {
+  const locator = getCrosshairAzimuthLocator(page);
+  await locator.waitFor({ state: 'visible', timeout: 5000 });
+  const text = (await locator.innerText()).replace(/\s+/g, ' ').trim();
+  const az = text.match(/AZIMUTH:\s*([-+]?\d+(?:\.\d+)?)/i);
+  const el = text.match(/ELEV:\s*([-+]?\d+(?:\.\d+)?)/i);
+  const mag = text.match(/MAG:\s*(\d+(?:\.\d+)?)X/i);
+  return {
+    raw: text,
+    pan: az ? Number(az[1]) : NaN,
+    tilt: el ? Number(el[1]) : NaN,
+    zoom: mag ? Number(mag[1]) : NaN,
+  };
+}
+
+export async function getWeaponHudInfo(page) {
+  const container = await getAmmoHudContainer(page);
+  await container.waitFor({ state: 'visible', timeout: 5000 });
+  const raw = (await container.innerText()).replace(/\s+/g, ' ').trim();
+  return raw;
 }

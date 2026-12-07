@@ -94,8 +94,8 @@ export const Crosshair = () => {
         </div>
         <div className="hidden lg:block whitespace-nowrap text-[9px] text-slate-400/80 tracking-[0.2em] bg-slate-950/60 px-3 py-1 border border-slate-800/80">
           {autoLockStacks > 0
-            ? 'WASD MOVER • ESPACIO SALTAR • ¡SISTEMA AUTO-APUNTADO Y DISPARO AUTOMÁTICO EN ACCIÓN! • ESC PAUSA'
-            : 'WASD MOVER • ESPACIO SALTAR • CLICK APUNTAR 360° Y DISPARAR • CLK DER ZOOM • ESC PAUSA'}
+            ? 'WASD MOVER • ESPACIO SALTAR • Z/X ZOOM • [E] INTERACTUAR • AUTO-AIM ACTIVO • ESC PAUSA'
+            : 'WASD MOVER • ESPACIO SALTAR • Z/X ZOOM • [E] INTERACTUAR • [V] ÓPTICA • ESC PAUSA'}
         </div>
       </div>
     </div>

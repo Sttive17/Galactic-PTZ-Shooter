@@ -1,9 +1,22 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { usePreloadedModel } from '../../game/modelLoader';
 import { useGameStore } from '../../game/gameState';
 import { SKIN_CATALOG } from '../../game/armory';
+import { disposeObject3D } from '../../game/disposal';
+
+const HangarResourceDisposer = () => {
+  const { scene, gl } = useThree();
+  useEffect(() => {
+    return () => {
+      disposeObject3D(scene);
+      gl.renderLists?.dispose?.();
+      gl.dispose();
+    };
+  }, [gl, scene]);
+  return null;
+};
 
 const RotatingShip = () => {
   const groupRef = useRef<THREE.Group>(null);
@@ -93,6 +106,7 @@ export const ShipTurntable = () => {
         <directionalLight position={[4, 5, 3]} intensity={1.5} color="#ffffff" />
         <pointLight position={[-3, 2, -2]} intensity={1.2} color={skin?.accentColor || '#06b6d4'} />
         <pointLight position={[2.5, 0.5, 2]} intensity={1.1} color="#fbbf24" />
+        <HangarResourceDisposer />
         <HangarShowroomDeck />
         <RotatingShip />
       </Canvas>

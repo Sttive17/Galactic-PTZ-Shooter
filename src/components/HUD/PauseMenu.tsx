@@ -1,7 +1,10 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore } from '../../game/gameState';
-import { SettingsPanel } from './SettingsPanel';
+
+const SettingsPanel = lazy(() =>
+  import('./SettingsPanel').then((m) => ({ default: m.SettingsPanel }))
+);
 
 export const PauseMenu = () => {
   const isPaused = useGameStore((state) => state.isPaused);
@@ -37,20 +40,22 @@ export const PauseMenu = () => {
             transition={{ duration: 0.18, ease: 'easeOut' }}
             className="w-full max-w-xl"
           >
-            <SettingsPanel
-              showResumeButton={true}
-              isOpen={isPaused}
-              onClose={() => {
-                setSettingsOpen(false);
-                if (useGameStore.getState().isPaused) {
-                  togglePause();
-                }
-              }}
-              onAbort={() => {
-                setSettingsOpen(false);
-                resetGame('MENU');
-              }}
-            />
+            <Suspense fallback={null}>
+              <SettingsPanel
+                showResumeButton={true}
+                isOpen={isPaused}
+                onClose={() => {
+                  setSettingsOpen(false);
+                  if (useGameStore.getState().isPaused) {
+                    togglePause();
+                  }
+                }}
+                onAbort={() => {
+                  setSettingsOpen(false);
+                  resetGame('MENU');
+                }}
+              />
+            </Suspense>
           </motion.div>
         </motion.div>
       )}

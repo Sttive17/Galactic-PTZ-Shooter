@@ -6,6 +6,7 @@ import { useGameStore } from '../../game/gameState';
 export const WaveBanner = () => {
   const waveBanner = useGameStore((state) => state.waveBanner);
   const clearWaveBanner = useGameStore((state) => state.clearWaveBanner);
+  const sectorName = useGameStore((state) => state.currentMap.theme.name);
 
   useEffect(() => {
     if (!waveBanner) return;
@@ -40,7 +41,7 @@ export const WaveBanner = () => {
               OLEADA {waveBanner.wave}
             </span>
             <span className="text-[10px] font-mono text-slate-400 tracking-wider">
-              {waveBanner.isBoss ? '· AMENAZA JEFE' : '· ENEMIGOS ENTRANTES'}
+              {waveBanner.isBoss ? '· AMENAZA JEFE' : '· ENEMIGOS ENTRANTES'} · {sectorName}
             </span>
           </div>
         </motion.div>

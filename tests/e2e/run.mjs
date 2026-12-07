@@ -150,8 +150,12 @@ async function loadTierSuites(tier) {
     const mod = await import('./tiers/tier4-scenarios.mjs');
     suites.push({ name: 'tier4-scenarios', tests: mod.tests });
   }
+  if (tier === '5' || tier === 'tier5' || tier === 'tier5-production' || tier === 'all') {
+    const mod = await import('./tiers/tier5-production.mjs');
+    suites.push({ name: 'tier5-production', tests: mod.tests });
+  }
   if (suites.length === 0) {
-    throw new Error(`Unknown --tier "${tier}". Expected smoke, 1, 2, 3, 4, or all.`);
+    throw new Error(`Unknown --tier "${tier}". Expected smoke, 1, 2, 3, 4, 5, tier5-production, or all.`);
   }
   return suites;
 }

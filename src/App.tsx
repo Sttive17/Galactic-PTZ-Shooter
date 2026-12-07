@@ -1,6 +1,10 @@
-import { GameEngine } from './components/Scene3D/GameEngine';
+import { lazy, Suspense } from 'react';
 import { GameHUD } from './components/HUD/GameHUD';
 import { useDeviceProfile } from './hooks/useDeviceProfile';
+
+const GameEngine = lazy(() =>
+  import('./components/Scene3D/GameEngine').then((m) => ({ default: m.GameEngine }))
+);
 
 function App() {
   const deviceProfile = useDeviceProfile();
@@ -12,7 +16,9 @@ function App() {
       data-screen-orientation={deviceProfile.orientation}
       className="relative h-screen w-full overflow-hidden bg-black text-white [height:100dvh]"
     >
-      <GameEngine />
+      <Suspense fallback={null}>
+        <GameEngine />
+      </Suspense>
       <GameHUD touchControlsEnabled={deviceProfile.inputMode === 'touch'} />
     </div>
   );

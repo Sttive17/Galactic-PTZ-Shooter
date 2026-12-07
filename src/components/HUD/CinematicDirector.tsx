@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useGameStore } from '../../game/gameState';
+import { MAX_LEVELS, useGameStore } from '../../game/gameState';
 import {
   AlertTriangle,
   Radio,
@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 
 export const CinematicDirector = () => {
+  const mode = useGameStore((state) => state.mode);
+  const currentRound = useGameStore((state) => state.currentRound);
   const cinematicState = useGameStore((state) => state.cinematicState);
   const activeBossIntro = useGameStore((state) => state.activeBossIntro);
   const finishBossIntro = useGameStore((state) => state.finishBossIntro);
@@ -102,6 +104,7 @@ export const CinematicDirector = () => {
   const isBossIntro = cinematicState === 'BOSS_INTRO';
   const isDeployment = cinematicState === 'DEPLOYMENT';
   const isBossVictory = cinematicState === 'BOSS_VICTORY';
+  const isFinalCampaignVictory = isBossVictory && mode === 'CHALLENGE' && currentRound >= MAX_LEVELS;
 
   return (
     <div className="fixed inset-0 z-40 pointer-events-none select-none flex flex-col justify-between overflow-hidden">
@@ -220,15 +223,19 @@ export const CinematicDirector = () => {
               </div>
 
               <div className="text-xs font-mono font-bold tracking-[0.35em] text-amber-400 uppercase">
-                VICTORIA TÁCTICA // AMENAZA NEUTRALIZADA
+                {isFinalCampaignVictory
+                  ? 'CAMPAÑA COMPLETADA // ALIANZA VICTORIOSA'
+                  : 'VICTORIA TÁCTICA // AMENAZA NEUTRALIZADA'}
               </div>
 
               <h2 className="text-4xl sm:text-5xl font-orbitron font-black text-white tracking-[0.14em] mt-1">
-                TITÁN DESTRUIDO
+                {isFinalCampaignVictory ? 'VICTORIA SUPREMA' : 'TITÁN DESTRUIDO'}
               </h2>
 
               <p className="mt-3 text-xs sm:text-sm font-mono text-amber-200/90 tracking-wide">
-                GRIETA ESPACIAL ESTABILIZADA · ATRAVIESA EL PORTAL DIMENSIONAL
+                {isFinalCampaignVictory
+                  ? 'SECTOR OMEGA LIBERADO · VICTORIA FINAL DE LA FEDERACIÓN'
+                  : 'GRIETA ESPACIAL ESTABILIZADA · ATRAVIESA EL PORTAL DIMENSIONAL'}
               </p>
             </motion.div>
           )}

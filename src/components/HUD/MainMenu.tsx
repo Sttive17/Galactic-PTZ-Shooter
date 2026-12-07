@@ -1,15 +1,14 @@
-import { useGameStore } from '../../game/gameState';
+import { lazy, Suspense } from 'react';
+import { useGameStore, MAX_LEVELS } from '../../game/gameState';
 import { useGamepad } from '../../hooks/useGamepad';
 import { useGamepadMenu } from '../../hooks/useGamepadMenu';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import type { Variants } from 'framer-motion';
 import { initAudio, playSound } from '../../game/AudioSystem';
 import { ALL_POWER_IDS } from '../../game/powers';
 import { ENEMY_ARCHETYPES } from '../../types/game';
-import { MAX_LEVELS } from '../../game/gameState';
 import { THEMES } from '../../game/mapGenerator';
-import { SettingsPanel } from './SettingsPanel';
-import { ArmoryModal } from './ArmoryModal';
+import { TACTICAL_CHALLENGES } from '../../game/challenges';
 import { Sliders, Shield } from 'lucide-react';
 import {
   IconBadge,
@@ -23,6 +22,10 @@ import {
   GamepadGlyph,
 } from './SciFiIcons';
 
+const SettingsPanel = lazy(() =>
+  import('./SettingsPanel').then((m) => ({ default: m.SettingsPanel }))
+);
+
 export const MainMenu = () => {
   const isSettingsOpen = useGameStore((state) => state.isSettingsOpen);
   const setSettingsOpen = useGameStore((state) => state.setSettingsOpen);
@@ -31,7 +34,12 @@ export const MainMenu = () => {
   const resetGame = useGameStore((state) => state.resetGame);
   const setMode = useGameStore((state) => state.setMode);
   const currentMap = useGameStore((state) => state.currentMap);
+  const highestRound = useGameStore((state) => state.highestRound);
+  const levelStats = useGameStore((state) => state.levelStats);
+  const completedChallenges = useGameStore((state) => state.completedChallenges);
   const { gamepadState } = useGamepad();
+
+  const isCampaignDone = Boolean(levelStats[MAX_LEVELS]);
 
   const start = (mode: 'CHALLENGE' | 'TRAINING') => {
     initAudio();
@@ -71,13 +79,13 @@ export const MainMenu = () => {
     hidden: { opacity: 0 },
     visible: {
       opacity: 1,
-      transition: { staggerChildren: 0.08, delayChildren: 0.1 },
+      transition: { staggerChildren: 0.03, delayChildren: 0.03 },
     },
   };
 
   const itemVariants: Variants = {
-    hidden: { y: 18, opacity: 0 },
-    visible: { y: 0, opacity: 1, transition: { type: 'spring', stiffness: 280, damping: 24 } },
+    hidden: { opacity: 0 },
+    visible: { opacity: 1, transition: { duration: 0.15, ease: 'easeOut' } },
   };
 
   const featurePills = [
@@ -105,7 +113,15 @@ export const MainMenu = () => {
 
         <div className="hidden sm:flex items-center gap-2 text-violet-300 font-bold">
           <GalaxySparkIcon size={15} className="text-fuchsia-400 drop-shadow-[0_0_8px_rgba(232,121,249,0.8)]" />
-          <span>CAMPAÑA 50 NIVELES</span>
+          <span>
+            {isCampaignDone
+              ? `CAMPAÑA 50/50 COMPLETADA`
+              : `CAMPAÑA ${highestRound}/${MAX_LEVELS}`}
+          </span>
+          <span className="text-slate-600">·</span>
+          <span className="text-amber-300">
+            RETOS {completedChallenges.length}/{TACTICAL_CHALLENGES.length}
+          </span>
         </div>
 
         <div className="text-slate-300 font-semibold truncate max-w-md">
@@ -126,11 +142,9 @@ export const MainMenu = () => {
         {/* Subtle Animated Orbital Ring Emblem behind Title */}
         <motion.div variants={itemVariants} className="relative flex flex-col items-center text-center mb-8">
           <div className="pointer-events-none absolute -top-12 w-56 h-56 flex items-center justify-center opacity-45">
-            <motion.svg
+            <svg
               viewBox="0 0 200 200"
-              className="w-full h-full"
-              animate={{ rotate: 360 }}
-              transition={{ duration: 36, repeat: Infinity, ease: 'linear' }}
+              className="w-full h-full animate-[spin_36s_linear_infinite]"
             >
               <circle
                 cx="100"
@@ -158,7 +172,7 @@ export const MainMenu = () => {
                   <stop offset="100%" stopColor="#e879f9" />
                 </linearGradient>
               </defs>
-            </motion.svg>
+            </svg>
           </div>
 
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-cyan-950/50 border border-cyan-400/35 text-cyan-300 text-[10px] font-mono font-bold tracking-[0.35em] mb-4 backdrop-blur-sm">
@@ -196,7 +210,7 @@ export const MainMenu = () => {
               playSound('ui');
               start('CHALLENGE');
             }}
-            className={`group py-3 px-3 rounded-xl bg-gradient-to-r from-cyan-500/90 via-sky-500/90 to-blue-600/90 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-orbitron font-black text-xs tracking-[0.14em] border border-cyan-200/60 shadow-[0_0_25px_rgba(34,211,238,0.45)] transition-all hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer ${
+            className={`group py-3 px-3 rounded-xl bg-gradient-to-r from-cyan-500/90 via-sky-500/90 to-blue-600/90 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-orbitron font-black text-xs tracking-[0.14em] border border-cyan-200/60 shadow-[0_0_25px_rgba(34,211,238,0.45)] transition-colors hover:brightness-110 active:brightness-95 flex items-center justify-center gap-2 cursor-pointer ${
               gamepadState.connected && selectedIndex === 0 ? 'ring-2 ring-emerald-400 scale-[1.04] shadow-[0_0_25px_rgba(52,211,153,0.7)]' : ''
             }`}
           >
@@ -217,7 +231,7 @@ export const MainMenu = () => {
               playSound('ui');
               setMode('LEVEL_MAP');
             }}
-            className={`group py-3 px-3 rounded-xl bg-slate-950/60 hover:bg-violet-950/70 text-violet-200 hover:text-white font-orbitron font-bold text-xs tracking-[0.14em] border border-violet-400/40 hover:border-cyan-400/70 backdrop-blur-md shadow-[0_0_20px_rgba(139,92,246,0.2)] transition-all hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer ${
+            className={`group py-3 px-3 rounded-xl bg-slate-950/60 hover:bg-violet-950/70 text-violet-200 hover:text-white font-orbitron font-bold text-xs tracking-[0.14em] border border-violet-400/40 hover:border-cyan-400/70 backdrop-blur-md shadow-[0_0_20px_rgba(139,92,246,0.2)] transition-colors hover:brightness-110 active:brightness-95 flex items-center justify-center gap-2 cursor-pointer ${
               gamepadState.connected && selectedIndex === 1 ? 'ring-2 ring-emerald-400 scale-[1.04] shadow-[0_0_25px_rgba(52,211,153,0.7)]' : ''
             }`}
           >
@@ -237,7 +251,7 @@ export const MainMenu = () => {
               playSound('ui');
               start('TRAINING');
             }}
-            className={`group py-3 px-3 rounded-xl bg-slate-950/60 hover:bg-emerald-950/70 text-emerald-200 hover:text-white font-orbitron font-bold text-xs tracking-[0.14em] border border-emerald-400/40 hover:border-emerald-300/80 backdrop-blur-md shadow-[0_0_20px_rgba(16,185,129,0.2)] transition-all hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer ${
+            className={`group py-3 px-3 rounded-xl bg-slate-950/60 hover:bg-emerald-950/70 text-emerald-200 hover:text-white font-orbitron font-bold text-xs tracking-[0.14em] border border-emerald-400/40 hover:border-emerald-300/80 backdrop-blur-md shadow-[0_0_20px_rgba(16,185,129,0.2)] transition-colors hover:brightness-110 active:brightness-95 flex items-center justify-center gap-2 cursor-pointer ${
               gamepadState.connected && selectedIndex === 2 ? 'ring-2 ring-emerald-400 scale-[1.04] shadow-[0_0_25px_rgba(52,211,153,0.7)]' : ''
             }`}
           >
@@ -258,7 +272,7 @@ export const MainMenu = () => {
               playSound('ui');
               setArmoryOpen(true);
             }}
-            className={`group py-3 px-3 rounded-xl bg-slate-950/60 hover:bg-amber-950/70 text-amber-300 hover:text-white font-orbitron font-bold text-xs tracking-[0.14em] border border-amber-500/40 hover:border-amber-400 backdrop-blur-md shadow-[0_0_20px_rgba(245,158,11,0.25)] transition-all hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer ${
+            className={`group py-3 px-3 rounded-xl bg-slate-950/60 hover:bg-amber-950/70 text-amber-300 hover:text-white font-orbitron font-bold text-xs tracking-[0.14em] border border-amber-500/40 hover:border-amber-400 backdrop-blur-md shadow-[0_0_20px_rgba(245,158,11,0.25)] transition-colors hover:brightness-110 active:brightness-95 flex items-center justify-center gap-2 cursor-pointer ${
               gamepadState.connected && selectedIndex === 3 ? 'ring-2 ring-emerald-400 scale-[1.04] shadow-[0_0_25px_rgba(52,211,153,0.7)]' : ''
             }`}
           >
@@ -279,7 +293,7 @@ export const MainMenu = () => {
               playSound('ui');
               setSettingsOpen(true);
             }}
-            className={`group py-3 px-3 rounded-xl bg-slate-950/60 hover:bg-slate-800/80 text-cyan-300 hover:text-white font-orbitron font-bold text-xs tracking-[0.14em] border border-cyan-500/40 hover:border-cyan-400 backdrop-blur-md shadow-[0_0_20px_rgba(6,182,212,0.25)] transition-all hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer ${
+            className={`group py-3 px-3 rounded-xl bg-slate-950/60 hover:bg-slate-800/80 text-cyan-300 hover:text-white font-orbitron font-bold text-xs tracking-[0.14em] border border-cyan-500/40 hover:border-cyan-400 backdrop-blur-md shadow-[0_0_20px_rgba(6,182,212,0.25)] transition-colors hover:brightness-110 active:brightness-95 flex items-center justify-center gap-2 cursor-pointer ${
               gamepadState.connected && selectedIndex === 4 ? 'ring-2 ring-emerald-400 scale-[1.04] shadow-[0_0_25px_rgba(52,211,153,0.7)]' : ''
             }`}
           >
@@ -296,34 +310,21 @@ export const MainMenu = () => {
         </motion.div>
       </motion.div>
 
-      {/* Armory Modal */}
-      <AnimatePresence>
-        {isArmoryOpen && (
-          <ArmoryModal isOpen={isArmoryOpen} onClose={() => setArmoryOpen(false)} />
-        )}
-      </AnimatePresence>
-
-      {/* Settings Modal */}
-      <AnimatePresence>
-        {isSettingsOpen && (
+      {/* Settings Modal (immediate mount/unmount without exit lag so Escape detaches cleanly) */}
+      {isSettingsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4"
+            transition={{ duration: 0.08, ease: 'easeOut' }}
+            className="w-full max-w-xl"
           >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="w-full max-w-xl"
-            >
+            <Suspense fallback={null}>
               <SettingsPanel isOpen={isSettingsOpen} onClose={() => setSettingsOpen(false)} />
-            </motion.div>
+            </Suspense>
           </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
 
       {/* Compact Bottom Control Dock */}
       <motion.div
@@ -349,7 +350,7 @@ export const MainMenu = () => {
           <span className="px-2 py-0.5 rounded bg-slate-900/90 border border-sky-500/30 text-sky-300 font-bold text-[11px]">
             MOUSE
           </span>
-          <span className="text-slate-400 hidden md:inline">Apuntar · Disparar · Zoom</span>
+          <span className="text-slate-400 hidden md:inline">Apuntar · Disparar · Z/X Zoom · [E] Interactuar · [B] Armería</span>
         </div>
 
         <div className="flex items-center gap-2">

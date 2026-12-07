@@ -1,6 +1,6 @@
 # Atribución de Modelos 3D (Asset Attribution)
 
-Todos los modelos 3D (`.glb`) ubicados en `public/models/` provienen de los paquetes abiertos de **Kenney** (dominio público).
+Todos los modelos 3D (`.glb`) ubicados en `public/models/` provienen de los paquetes abiertos de **Kenney** (dominio público) bajo licencia **CC0 1.0 Universal**.
 
 - **Autor:** Kenney (https://kenney.nl)
 - **Licencia:** Creative Commons CC0 1.0 Universal (Dominio Público)
@@ -10,25 +10,26 @@ Todos los modelos 3D (`.glb`) ubicados en `public/models/` provienen de los paqu
   - Kenney Nature Kit
   - Kenney Tower Defense Kit
 
+> **Nota técnica sobre texturas externas:** Los modelos `boss_omega.glb`, `boss_vortex.glb`, `computer_terminal.glb`, `container.glb`, `container_tall.glb`, `crystal_cluster.glb` y `hologram_table.glb` referencian su mapa de color mediante ruta relativa `Textures/colormap.png` dentro de su directorio padre (`public/models/enemies/Textures/colormap.png` y `public/models/props/Textures/colormap.png`), resuelto automáticamente por `loadModel()` en `src/game/modelLoader.ts`.
+
 ## Catálogo de Modelos Integrados
 
 ### Naves Enemigas y Jefes (`/models/enemies/`)
-- `craft_scout.glb`: Caza ligero de patrulla y reconocimiento.
-- `craft_kamikaze.glb`: Interceptor balístico rápido de impacto.
-- `craft_sniper.glb`: Nave francotiradora de ataque a larga distancia.
-- `craft_tank.glb`: Crucero artillado blindado pesado.
-- `craft_boss.glb`: Nave insignia estándar de asalto.
-- `boss_omega.glb`: Super-acorazado nodriza alienígena UFO con cañones dobles (Núcleo Omega).
-- `boss_vortex.glb`: Nave alienígena de asalto vórtice y alas angulares (Vórtice Estelar / Hidra).
-- `boss_titan.glb`: Carguero de combate acorazado con blindaje pesado (Titán Aegis).
-- `boss_racer.glb`: Interceptor ultrasónico con alerones hipersónicos (Centinela Alfa).
-- `boss_miner.glb`: Dreadnought minero con baterías de perforación (Leviatán Tormenta).
-- `turret_heavy.glb`: Torreta militar pesada de doble cañón (Acorazado Artillero).
+- `craft_scout.glb`: Caza ligero asignado al arquetipo `SWARMER`.
+- `craft_kamikaze.glb`: Interceptor balístico rápido asignado al arquetipo `KAMIKAZE`.
+- `craft_sniper.glb`: Nave francotiradora asignada al arquetipo `SNIPER`.
+- `craft_tank.glb`: Crucero artillado blindado asignado al arquetipo `ARTILLERY`.
+- `craft_boss.glb`: Nave insignia de asalto cuántico asignada al Jefe Tier 4 (**Espectro Fase**).
+- `boss_omega.glb`: Super-acorazado nodriza alienígena con cañones dobles asignado al Jefe Final Tier 8 (**Núcleo Omega**).
+- `boss_vortex.glb`: Nave de asalto vórtice con alas angulares asignada al Jefe Tier 6 (**Hidra Fase-Escudo**).
+- `boss_titan.glb`: Crucero de combate acorazado asignado al Jefe Tier 5 (**Acorazado Artillero**).
+- `boss_racer.glb`: Interceptor hipersónico asignado al Jefe Tier 1 (**Centinela Alfa**).
+- `turret_heavy.glb`: Torreta pesada de doble cañón asignada al Jefe Tier 3 (**Leviatán Tormenta**).
 
 ### Vegetación y Naturaleza Terrestre (`/models/props/`)
-- `tree_pine.glb`: Pino conífero de montaña de alta resolución.
+- `tree_pine.glb`: Pino conífero de montaña.
 - `tree_oak.glb`: Roble frondoso de bioma templado.
-- `tree_palm.glb`: Palmera tropical estilizada.
+- `tree_palm.glb`: Palmera estilizada.
 - `tree_default.glb`: Árbol caducifolio estilizado.
 - `plant_bush.glb`: Arbusto denso de vegetación perimetral.
 - `rock_tall.glb`: Pilar rocoso natural erosionado.
@@ -43,14 +44,14 @@ Todos los modelos 3D (`.glb`) ubicados en `public/models/` provienen de los paqu
 - `satellite_large.glb`: Antena parabólica de telemetría de espacio profundo.
 
 ### Espacio Profundo y Cristales Cósmicos (`/models/props/`)
-- `crystal_large.glb`: Gran formación geológica de cristales de plasma extraterrestres.
-- `crystal_cluster.glb`: Cúmulo de cristales energéticos resonantes.
+- `crystal_large.glb`: Gran formación geológica de cristales energéticos.
+- `crystal_cluster.glb`: Cúmulo de cristales resonantes.
 - `meteor.glb`: Asteroide rocoso con cráteres.
 
-### Atrezzo de Base y Laboratorio (`/models/props/`)
+### Atrezzo de Base, Laboratorio e Interactivos (`/models/props/`)
 - `container.glb` y `container_tall.glb`: Contenedores estandarizados de carga espacial.
 - `generator.glb`: Generador de fusión de energía perimetral.
-- `plasma_barrel.glb`: Barril de almacenamiento de plasma ionizado.
+- `plasma_barrel.glb`: Barril destructible de plasma ionizado (`InteractiveNode` `'BARREL'`).
 - `satellite_dish.glb`: Antena de radar sobre torres de control.
-- `hologram_table.glb`: Mesa de proyección holográfica táctica.
-- `computer_terminal.glb`: Terminal de consola de mando.
+- `hologram_table.glb`: Mesa holográfica táctica utilizada en los Repetidores Tácticos (`InteractiveNode` `'RELAY'`).
+- `computer_terminal.glb`: Terminal de consola de mando y diagnóstico.

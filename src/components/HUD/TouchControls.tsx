@@ -4,8 +4,10 @@ import {
   ArrowUp,
   Crosshair,
   DoorOpen,
+  Eye,
   Flame,
   Pause,
+  Repeat,
   RotateCcw,
   Shield,
   Target,
@@ -17,7 +19,7 @@ import { SceneState } from '../../game/sceneState';
 
 type JoystickAxis = 'move' | 'look';
 type HoldAction = 'fire' | 'zoom' | 'sprint';
-type Action = HoldAction | 'jump' | 'reload' | 'pause' | 'portal' | 'emp' | 'overdrive';
+type Action = HoldAction | 'jump' | 'reload' | 'pause' | 'portal' | 'emp' | 'overdrive' | 'weapon' | 'optics';
 
 interface VirtualJoystickProps {
   label: string;
@@ -153,6 +155,11 @@ const ActionButton = ({ action, label, icon: Icon, prominent = false }: ActionBu
       window.dispatchEvent(new Event('touch-emp'));
     } else if (action === 'overdrive') {
       window.dispatchEvent(new Event('touch-overdrive'));
+    } else if (action === 'weapon') {
+      useGameStore.getState().cycleWeapon(1);
+    } else if (action === 'optics') {
+      playSound('zoom');
+      useGameStore.getState().toggleOpticalMode();
     } else if (action === 'pause') {
       useGameStore.getState().togglePause();
       playSound('ui');
@@ -170,7 +177,7 @@ const ActionButton = ({ action, label, icon: Icon, prominent = false }: ActionBu
       type="button"
       aria-label={label}
       aria-pressed={isHoldAction(action) ? pressed : undefined}
-      className={`pointer-events-auto flex h-12 w-12 touch-none flex-col items-center justify-center gap-0.5 rounded-2xl border text-[8px] font-bold tracking-wider shadow-lg backdrop-blur-md active:scale-95 ${
+      className={`pointer-events-auto flex h-10 w-10 sm:h-11 sm:w-11 touch-none flex-col items-center justify-center gap-0.5 rounded-xl border text-[7px] font-bold tracking-wider shadow-lg backdrop-blur-md active:scale-95 ${
         prominent
           ? 'border-cyan-200/70 bg-cyan-500/55 text-white shadow-cyan-950/50'
           : 'border-white/20 bg-slate-950/70 text-slate-100'
@@ -182,7 +189,7 @@ const ActionButton = ({ action, label, icon: Icon, prominent = false }: ActionBu
       onClick={handleClick}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <Icon size={17} aria-hidden="true" />
+      <Icon size={15} aria-hidden="true" />
       <span>{label}</span>
     </button>
   );
@@ -229,7 +236,10 @@ export const TouchControls = ({ enabled }: TouchControlsProps) => {
         <VirtualJoystick label="MIRAR" axis="look" onChange={updateLook} />
       </div>
 
-      <div data-testid="touch-action-grid" className="absolute bottom-[calc(8.5rem+env(safe-area-inset-bottom))] right-[calc(0.75rem+env(safe-area-inset-right))] grid w-max grid-cols-3 justify-items-center gap-1">
+      <div
+        data-testid="touch-action-grid"
+        className="absolute bottom-[calc(8.25rem+env(safe-area-inset-bottom))] right-[calc(0.75rem+env(safe-area-inset-right))] grid w-max grid-cols-4 justify-items-center gap-1"
+      >
         <ActionButton action="fire" label="FUEGO" icon={Target} prominent />
         <ActionButton action="jump" label="SALTAR" icon={ArrowUp} />
         <ActionButton action="zoom" label="ZOOM" icon={Crosshair} />
@@ -237,6 +247,8 @@ export const TouchControls = ({ enabled }: TouchControlsProps) => {
         <ActionButton action="sprint" label="CORRER" icon={Zap} />
         <ActionButton action="emp" label="EMP" icon={Shield} />
         <ActionButton action="overdrive" label="FRENESÍ" icon={Flame} />
+        <ActionButton action="weapon" label="ARMA" icon={Repeat} />
+        <ActionButton action="optics" label="ÓPTICA" icon={Eye} />
         {roundState === 'PORTAL_ACTIVE' && (
           <ActionButton action="portal" label="ENTRAR" icon={DoorOpen} />
         )}

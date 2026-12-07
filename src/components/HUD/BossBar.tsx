@@ -1,6 +1,12 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { Skull, Shield } from 'lucide-react';
+import { Skull, Shield, Flame } from 'lucide-react';
 import { useGameStore } from '../../game/gameState';
+
+const PHASE_ROMAN: Record<1 | 2 | 3, string> = {
+  1: 'FASE I',
+  2: 'FASE II',
+  3: 'FASE III',
+};
 
 export const BossBar = () => {
   const bossInfo = useGameStore((state) => state.bossInfo);
@@ -11,6 +17,8 @@ export const BossBar = () => {
       ? Math.max(0, Math.min(100, (bossInfo.health / bossInfo.maxHealth) * 100))
       : 0;
   const isShielded = Boolean(bossInfo?.shielded);
+  const isVulnerable = Boolean(bossInfo?.vulnerable) && !isShielded;
+  const phase: 1 | 2 | 3 = bossInfo?.phase ?? (pct <= 33 ? 3 : pct <= 66 ? 2 : 1);
   const gensLeft = bossInfo?.generatorsRemaining ?? 0;
 
   return (
@@ -46,23 +54,38 @@ export const BossBar = () => {
               className={`px-3.5 py-2 rounded-lg backdrop-blur-md border transition-colors ${
                 isShielded
                   ? 'bg-slate-950/60 border-cyan-400/45 shadow-[0_0_20px_rgba(34,211,238,0.22)]'
-                  : 'bg-slate-950/60 border-rose-500/45 shadow-[0_0_20px_rgba(225,29,72,0.22)]'
+                  : isVulnerable
+                    ? 'bg-slate-950/75 border-amber-400/80 shadow-[0_0_28px_rgba(251,191,36,0.45)]'
+                    : 'bg-slate-950/60 border-rose-500/45 shadow-[0_0_20px_rgba(225,29,72,0.22)]'
               }`}
             >
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center justify-between gap-2 mb-1">
                 <div
-                  className={`flex items-center gap-1.5 text-[11px] font-orbitron font-bold tracking-[0.16em] ${
-                    isShielded ? 'text-cyan-300' : 'text-rose-300'
+                  className={`flex items-center gap-1.5 text-[11px] font-orbitron font-bold tracking-[0.16em] min-w-0 ${
+                    isShielded ? 'text-cyan-300' : isVulnerable ? 'text-amber-300' : 'text-rose-300'
                   }`}
                 >
                   {isShielded ? (
-                    <Shield size={13} className="text-cyan-400" />
+                    <Shield size={13} className="text-cyan-400 shrink-0" />
+                  ) : isVulnerable ? (
+                    <Flame size={13} className="text-amber-300 animate-pulse shrink-0" />
                   ) : (
-                    <Skull size={13} className="text-rose-400" />
+                    <Skull size={13} className="text-rose-400 shrink-0" />
                   )}
-                  <span>{bossInfo.name}</span>
+                  <span className="truncate">{bossInfo.name}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[9px] border shrink-0 ${
+                      phase === 3
+                        ? 'bg-rose-950/80 border-rose-400/60 text-rose-200'
+                        : phase === 2
+                          ? 'bg-amber-950/80 border-amber-400/60 text-amber-200'
+                          : 'bg-cyan-950/80 border-cyan-400/50 text-cyan-200'
+                    }`}
+                  >
+                    {PHASE_ROMAN[phase]}
+                  </span>
                 </div>
-                <span className="text-[11px] font-orbitron font-bold text-slate-100">
+                <span className="text-[11px] font-orbitron font-bold text-slate-100 shrink-0">
                   {Math.ceil(bossInfo.health)} / {bossInfo.maxHealth}
                 </span>
               </div>
@@ -73,12 +96,20 @@ export const BossBar = () => {
                 </div>
               )}
 
+              {isVulnerable && (
+                <div className="text-[9px] font-mono font-bold tracking-[0.14em] text-amber-300 mb-1 animate-pulse">
+                  NÚCLEO EXPUESTO — DAÑO x1.75
+                </div>
+              )}
+
               <div className="w-full h-1.5 bg-slate-900/90 rounded-full overflow-hidden">
                 <motion.div
                   className={`h-full ${
                     isShielded
                       ? 'bg-gradient-to-r from-cyan-400 to-teal-300'
-                      : 'bg-gradient-to-r from-rose-500 via-red-500 to-amber-400'
+                      : isVulnerable
+                        ? 'bg-gradient-to-r from-amber-300 via-yellow-300 to-cyan-300'
+                        : 'bg-gradient-to-r from-rose-500 via-red-500 to-amber-400'
                   }`}
                   animate={{ width: `${pct}%` }}
                   transition={{ type: 'tween', duration: 0.15 }}
