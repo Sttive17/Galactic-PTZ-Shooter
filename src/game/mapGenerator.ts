@@ -1,53 +1,34 @@
 import * as THREE from 'three';
+import { ARENA_CENTER_Z, ARENA_MAX_RADIUS, ARENA_PERIMETER_RADIUS } from './config';
+import type {
+  BiomeArchitecture,
+  BiomeChapter,
+  BiomeEventType,
+  ChapterMeta,
+  GeneratedMap,
+  InteractiveNode,
+  MapBox,
+  MapBoxKind,
+  MapTheme,
+  SecretZone,
+  SkyMode,
+  WeatherStyle,
+} from '../types/game';
 
-export type BiomeChapter =
-  | 'UNDERGROUND_LAB'
-  | 'EARTH_OPEN_FIELD'
-  | 'ROCKET_LAUNCH_ZONE'
-  | 'ORBITAL_STRATOSPHERE'
-  | 'GALACTIC_ARENA';
-
-export type SkyMode =
-  | 'ENCLOSED_BUNKER'
-  | 'EARTH_DAY'
-  | 'LAUNCH_DUSK'
-  | 'ORBITAL_HORIZON'
-  | 'DEEP_SPACE';
-
-export type BiomeArchitecture =
-  | 'LAB_BUNKER'
-  | 'EARTH_VALLEY'
-  | 'ROCKET_PAD'
-  | 'ORBITAL_STATION'
-  | 'ORBITAL_HANGAR'
-  | 'CANYON_OUTPOST'
-  | 'ICE_CITADEL'
-  | 'PLASMA_REACTOR'
-  | 'VOID_MONOLITHS'
-  | 'SOLAR_FOUNDRY'
-  | 'BIO_DOME'
-  | 'QUANTUM_MATRIX'
-  | 'LAVA_FORTRESS'
-  | 'ASTRAL_TEMPLE';
-
-export type WeatherStyle =
-  | 'DATA_MOTES'
-  | 'DUST_STORM'
-  | 'SNOW_CRYSTALS'
-  | 'PLASMA_SPARKS'
-  | 'STAR_EMBERS'
-  | 'SOLAR_ASH'
-  | 'BIO_SPORES';
-
-export interface ChapterMeta {
-  index: number;
-  roman: string;
-  name: string;
-  rangeLabel: string;
-  accentHex: string;
-  cinematicQuote: string;
-  skyMode: SkyMode;
-}
+export type {
+  BiomeArchitecture,
+  BiomeChapter,
+  BiomeEventType,
+  ChapterMeta,
+  GeneratedMap,
+  InteractiveNode,
+  MapBox,
+  MapBoxKind,
+  MapTheme,
+  SecretZone,
+  SkyMode,
+  WeatherStyle,
+};
 
 export const CHAPTER_META: Record<BiomeChapter, ChapterMeta> = {
   UNDERGROUND_LAB: {
@@ -106,54 +87,20 @@ export function getChapterForLevel(level: number): BiomeChapter {
   return 'GALACTIC_ARENA';
 }
 
-export interface MapTheme {
-  id: string;
-  name: string;
-  ambientSubtitle: string;
-  chapter: BiomeChapter;
-  skyMode: SkyMode;
-  architecture: BiomeArchitecture;
-  weather: WeatherStyle;
-  bgColor: string;
-  fogColor: string;
-  fogDensity: number;
-  floorColor: string;
-  wallColor: string;
-  crateColor: string;
-  primaryGlow: string;
-  secondaryGlow: string;
-  gridPrimary: number;
-  gridSecondary: number;
-  keyLightColor: string;
-  rimLightColor: string;
-  skyTintA: [number, number, number];
-  skyTintB: [number, number, number];
-  skyTintC: [number, number, number];
-  floorRoughness: number;
-  floorMetalness: number;
-  floorClearcoat: number;
-}
-
-export interface MapBox {
-  id: string;
-  kind: 'wall' | 'crate' | 'tower' | 'barrier' | 'platform' | 'jumppad';
-  pos: [number, number, number];
-  size: [number, number, number];
-  accent: 'primary' | 'secondary';
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-  minZ: number;
-  maxZ: number;
-  box3: THREE.Box3;
-}
-
-export interface GeneratedMap {
-  seed: number;
-  layoutName: string;
-  theme: MapTheme;
-  obstacles: MapBox[];
+export function getBiomeEventForChapter(chapter: BiomeChapter): BiomeEventType {
+  switch (chapter) {
+    case 'UNDERGROUND_LAB':
+      return 'STEAM_VENT_OVERLOAD';
+    case 'EARTH_OPEN_FIELD':
+      return 'ION_STORM';
+    case 'ROCKET_LAUNCH_ZONE':
+      return 'SOLAR_FLARE';
+    case 'ORBITAL_STRATOSPHERE':
+      return 'GRAVITY_PULSE';
+    case 'GALACTIC_ARENA':
+    default:
+      return 'CRYO_SURGE';
+  }
 }
 
 const LAB_THEMES: MapTheme[] = [
@@ -167,7 +114,7 @@ const LAB_THEMES: MapTheme[] = [
     weather: 'DATA_MOTES',
     bgColor: '#0c131d',
     fogColor: '#121d2b',
-    fogDensity: 0.0042,
+    fogDensity: 0.0036,
     floorColor: '#1f2b3a',
     wallColor: '#37485e',
     crateColor: '#2a3748',
@@ -194,7 +141,7 @@ const LAB_THEMES: MapTheme[] = [
     weather: 'PLASMA_SPARKS',
     bgColor: '#12151c',
     fogColor: '#1a1f29',
-    fogDensity: 0.0045,
+    fogDensity: 0.0038,
     floorColor: '#242933',
     wallColor: '#404754',
     crateColor: '#313742',
@@ -221,7 +168,7 @@ const LAB_THEMES: MapTheme[] = [
     weather: 'BIO_SPORES',
     bgColor: '#081716',
     fogColor: '#0e2422',
-    fogDensity: 0.0044,
+    fogDensity: 0.0037,
     floorColor: '#18302e',
     wallColor: '#2d4f4b',
     crateColor: '#213d3a',
@@ -251,7 +198,7 @@ const EARTH_THEMES: MapTheme[] = [
     weather: 'BIO_SPORES',
     bgColor: '#56a8e8',
     fogColor: '#9ad0f5',
-    fogDensity: 0.0022,
+    fogDensity: 0.0018,
     floorColor: '#2f6b3f',
     wallColor: '#6b7280',
     crateColor: '#57534e',
@@ -278,7 +225,7 @@ const EARTH_THEMES: MapTheme[] = [
     weather: 'DATA_MOTES',
     bgColor: '#3c91df',
     fogColor: '#8fc8f2',
-    fogDensity: 0.002,
+    fogDensity: 0.0017,
     floorColor: '#3b7a38',
     wallColor: '#64748b',
     crateColor: '#78624e',
@@ -305,7 +252,7 @@ const EARTH_THEMES: MapTheme[] = [
     weather: 'DUST_STORM',
     bgColor: '#b85a3a',
     fogColor: '#e3966d',
-    fogDensity: 0.0026,
+    fogDensity: 0.0021,
     floorColor: '#3d5e31',
     wallColor: '#69564e',
     crateColor: '#54433b',
@@ -335,7 +282,7 @@ const LAUNCH_THEMES: MapTheme[] = [
     weather: 'SOLAR_ASH',
     bgColor: '#1d2647',
     fogColor: '#333b5e',
-    fogDensity: 0.0032,
+    fogDensity: 0.0026,
     floorColor: '#2c3442',
     wallColor: '#4c576b',
     crateColor: '#3b4354',
@@ -362,7 +309,7 @@ const LAUNCH_THEMES: MapTheme[] = [
     weather: 'PLASMA_SPARKS',
     bgColor: '#14203b',
     fogColor: '#243659',
-    fogDensity: 0.0035,
+    fogDensity: 0.0028,
     floorColor: '#232f42',
     wallColor: '#435570',
     crateColor: '#314057',
@@ -389,7 +336,7 @@ const LAUNCH_THEMES: MapTheme[] = [
     weather: 'SOLAR_ASH',
     bgColor: '#111629',
     fogColor: '#1e2642',
-    fogDensity: 0.0034,
+    fogDensity: 0.0028,
     floorColor: '#1f2536',
     wallColor: '#3f4863',
     crateColor: '#2e364d',
@@ -419,7 +366,7 @@ const ORBITAL_THEMES: MapTheme[] = [
     weather: 'STAR_EMBERS',
     bgColor: '#061329',
     fogColor: '#0b1e40',
-    fogDensity: 0.0024,
+    fogDensity: 0.002,
     floorColor: '#1e3554',
     wallColor: '#46658c',
     crateColor: '#314b6e',
@@ -446,7 +393,7 @@ const ORBITAL_THEMES: MapTheme[] = [
     weather: 'DATA_MOTES',
     bgColor: '#051024',
     fogColor: '#091b38',
-    fogDensity: 0.0025,
+    fogDensity: 0.0021,
     floorColor: '#1a2e4a',
     wallColor: '#3d5880',
     crateColor: '#2b4263',
@@ -473,7 +420,7 @@ const ORBITAL_THEMES: MapTheme[] = [
     weather: 'STAR_EMBERS',
     bgColor: '#061224',
     fogColor: '#0b2038',
-    fogDensity: 0.0026,
+    fogDensity: 0.0022,
     floorColor: '#18334a',
     wallColor: '#355c78',
     crateColor: '#25455e',
@@ -503,7 +450,7 @@ const GALACTIC_THEMES: MapTheme[] = [
     weather: 'DATA_MOTES',
     bgColor: '#091529',
     fogColor: '#0d1b33',
-    fogDensity: 0.0036,
+    fogDensity: 0.003,
     floorColor: '#1a2b46',
     wallColor: '#334866',
     crateColor: '#263954',
@@ -530,7 +477,7 @@ const GALACTIC_THEMES: MapTheme[] = [
     weather: 'DUST_STORM',
     bgColor: '#24110c',
     fogColor: '#2a150f',
-    fogDensity: 0.0056,
+    fogDensity: 0.0044,
     floorColor: '#3b211a',
     wallColor: '#5c362c',
     crateColor: '#4a2b22',
@@ -557,7 +504,7 @@ const GALACTIC_THEMES: MapTheme[] = [
     weather: 'SNOW_CRYSTALS',
     bgColor: '#091d29',
     fogColor: '#0d2534',
-    fogDensity: 0.0044,
+    fogDensity: 0.0036,
     floorColor: '#1b3e52',
     wallColor: '#396178',
     crateColor: '#294c61',
@@ -584,7 +531,7 @@ const GALACTIC_THEMES: MapTheme[] = [
     weather: 'PLASMA_SPARKS',
     bgColor: '#150b29',
     fogColor: '#19102b',
-    fogDensity: 0.004,
+    fogDensity: 0.0033,
     floorColor: '#271a42',
     wallColor: '#422e6b',
     crateColor: '#342357',
@@ -611,7 +558,7 @@ const GALACTIC_THEMES: MapTheme[] = [
     weather: 'STAR_EMBERS',
     bgColor: '#0d0924',
     fogColor: '#110d29',
-    fogDensity: 0.003,
+    fogDensity: 0.0026,
     floorColor: '#1e1945',
     wallColor: '#352d70',
     crateColor: '#292259',
@@ -638,7 +585,7 @@ const GALACTIC_THEMES: MapTheme[] = [
     weather: 'SOLAR_ASH',
     bgColor: '#211307',
     fogColor: '#26170a',
-    fogDensity: 0.0052,
+    fogDensity: 0.0042,
     floorColor: '#382412',
     wallColor: '#593b1f',
     crateColor: '#472f18',
@@ -665,7 +612,7 @@ const GALACTIC_THEMES: MapTheme[] = [
     weather: 'BIO_SPORES',
     bgColor: '#071b18',
     fogColor: '#091f1c',
-    fogDensity: 0.0048,
+    fogDensity: 0.004,
     floorColor: '#133832',
     wallColor: '#235950',
     crateColor: '#1b4740',
@@ -692,7 +639,7 @@ const GALACTIC_THEMES: MapTheme[] = [
     weather: 'DATA_MOTES',
     bgColor: '#091022',
     fogColor: '#0b1224',
-    fogDensity: 0.0034,
+    fogDensity: 0.0029,
     floorColor: '#162340',
     wallColor: '#293e6b',
     crateColor: '#1f3054',
@@ -719,7 +666,7 @@ const GALACTIC_THEMES: MapTheme[] = [
     weather: 'SOLAR_ASH',
     bgColor: '#1f0907',
     fogColor: '#290d0a',
-    fogDensity: 0.0062,
+    fogDensity: 0.0046,
     floorColor: '#2d1311',
     wallColor: '#4a211c',
     crateColor: '#3a1915',
@@ -746,7 +693,7 @@ const GALACTIC_THEMES: MapTheme[] = [
     weather: 'STAR_EMBERS',
     bgColor: '#0c112b',
     fogColor: '#0e1433',
-    fogDensity: 0.0029,
+    fogDensity: 0.0025,
     floorColor: '#19224d',
     wallColor: '#2f3d7a',
     crateColor: '#232f61',
@@ -807,7 +754,7 @@ function randRange(min: number, max: number, rng: () => number) {
 
 function createMapBox(
   id: string,
-  kind: MapBox['kind'],
+  kind: MapBoxKind,
   x: number,
   minY: number,
   z: number,
@@ -841,6 +788,71 @@ function createMapBox(
   };
 }
 
+function isInsideArenaBounds(x: number, z: number, w: number, d: number, margin = 3.5): boolean {
+  const limit = ARENA_MAX_RADIUS - margin;
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const corners: [number, number][] = [
+    [x - hw, z - hd],
+    [x + hw, z - hd],
+    [x - hw, z + hd],
+    [x + hw, z + hd],
+  ];
+  for (const [cx, cz] of corners) {
+    if (Math.hypot(cx, cz - ARENA_CENTER_Z) > limit) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isClearOfCriticalZones(x: number, minY: number, z: number, w: number, d: number): boolean {
+  const halfExtent = Math.hypot(w * 0.5, d * 0.5);
+  // Keep player spawn [0, 2, 14] unobstructed
+  const distToSpawn = Math.hypot(x - 0, z - 14);
+  if (distToSpawn < 10.5 + halfExtent && minY < 4.5) return false;
+
+  // Keep central chapter portal plaza [0, 0, -10] clear
+  const distToPortal = Math.hypot(x - 0, z - ARENA_CENTER_Z);
+  if (distToPortal < 7.0 + halfExtent && minY < 5.0) return false;
+
+  // Keep central duel sightline (x: -10..+10, z: -26..+18) open at eye level
+  if (minY < 4.2 && Math.abs(x) - w * 0.5 < 10.5 && z + d * 0.5 > -26 && z - d * 0.5 < 18) {
+    return false;
+  }
+
+  return true;
+}
+
+function addSteppedRamp(
+  idPrefix: string,
+  obstacles: MapBox[],
+  startX: number,
+  startZ: number,
+  dirX: number,
+  dirZ: number,
+  stepCount: number,
+  stepHeight: number,
+  stepWidth: number,
+  stepDepth: number,
+  accent: 'primary' | 'secondary'
+) {
+  // Stepped height <= 0.34m lets InputManager walk smoothly up without getting blocked by AABB pushout
+  const safeStepH = Math.min(0.34, stepHeight);
+  for (let i = 0; i < stepCount; i++) {
+    const sx = startX + dirX * (i * stepDepth);
+    const sz = startZ + dirZ * (i * stepDepth);
+    const topY = (i + 1) * safeStepH;
+    const isXAxis = Math.abs(dirX) > Math.abs(dirZ);
+    const w = isXAxis ? stepDepth : stepWidth;
+    const d = isXAxis ? stepWidth : stepDepth;
+    if (!isInsideArenaBounds(sx, sz, w, d, 2.5)) continue;
+    obstacles.push(
+      createMapBox(`${idPrefix}-s${i}`, 'ramp', sx, 0, sz, w, topY, d, accent)
+    );
+  }
+}
+
 export function buildParkourLayout(
   layoutName: LayoutArchetype,
   seed: number,
@@ -848,14 +860,15 @@ export function buildParkourLayout(
   rng: () => number
 ) {
   if (layoutName === 'PASARELAS GEMELAS') {
-    const leftSteps = [1.5, 3.1, 4.7, 6.3];
-    const rightSteps = [1.5, 3.1, 4.7, 6.3];
-    const leftBaseX = randRange(-21, -17, rng);
-    const rightBaseX = randRange(17, 21, rng);
+    // Scaled out across the 72m arena with twin outer elevated corridors + connecting bridges
+    const leftSteps = [1.8, 3.6, 5.4, 6.8];
+    const rightSteps = [1.8, 3.6, 5.4, 6.8];
+    const leftBaseX = randRange(-36, -31, rng);
+    const rightBaseX = randRange(31, 36, rng);
 
     leftSteps.forEach((stepY, idx) => {
-      const px = leftBaseX + (idx === 3 ? 2.5 : randRange(-1.8, 1.8, rng));
-      const pz = 6 - idx * 6.8 + randRange(-0.8, 0.8, rng);
+      const px = leftBaseX + (idx === 3 ? 4.0 : randRange(-2.0, 2.0, rng));
+      const pz = 14 - idx * 12.5 + randRange(-1.2, 1.2, rng);
       obstacles.push(
         createMapBox(
           `plat-l-${seed}-${idx}`,
@@ -863,17 +876,17 @@ export function buildParkourLayout(
           px,
           stepY,
           pz,
-          randRange(4.8, 6.0, rng),
-          0.55,
-          randRange(4.4, 5.4, rng),
+          randRange(6.2, 7.6, rng),
+          0.6,
+          randRange(5.8, 7.0, rng),
           idx % 2 === 0 ? 'primary' : 'secondary'
         )
       );
     });
 
     rightSteps.forEach((stepY, idx) => {
-      const px = rightBaseX + (idx === 3 ? -2.5 : randRange(-1.8, 1.8, rng));
-      const pz = 6 - idx * 6.8 + randRange(-0.8, 0.8, rng);
+      const px = rightBaseX + (idx === 3 ? -4.0 : randRange(-2.0, 2.0, rng));
+      const pz = 14 - idx * 12.5 + randRange(-1.2, 1.2, rng);
       obstacles.push(
         createMapBox(
           `plat-r-${seed}-${idx}`,
@@ -881,24 +894,32 @@ export function buildParkourLayout(
           px,
           stepY,
           pz,
-          randRange(4.8, 6.0, rng),
-          0.55,
-          randRange(4.4, 5.4, rng),
+          randRange(6.2, 7.6, rng),
+          0.6,
+          randRange(5.8, 7.0, rng),
           idx % 2 === 0 ? 'secondary' : 'primary'
         )
       );
     });
 
-    const bridgeZ = -17 + randRange(-1.5, 1.5, rng);
+    // High overhead tactical skybridges spanning the north lane
+    const bridgeZ = -34 + randRange(-2.5, 2.5, rng);
     obstacles.push(
-      createMapBox(`plat-b1-${seed}`, 'platform', -6.8, 6.3, bridgeZ, 6.4, 0.55, 4.6, 'primary'),
-      createMapBox(`plat-b2-${seed}`, 'platform', 6.8, 6.3, bridgeZ, 6.4, 0.55, 4.6, 'secondary')
+      createMapBox(`bridge-n1-${seed}`, 'bridge', -14, 6.8, bridgeZ, 12.0, 0.6, 4.8, 'primary'),
+      createMapBox(`bridge-n2-${seed}`, 'bridge', 0, 6.8, bridgeZ, 11.0, 0.6, 4.8, 'secondary'),
+      createMapBox(`bridge-n3-${seed}`, 'bridge', 14, 6.8, bridgeZ, 12.0, 0.6, 4.8, 'primary')
     );
 
+    // Accessible flank ramps leading onto the first west/east platforms
+    addSteppedRamp(`ramp-l-${seed}`, obstacles, leftBaseX, 24, 0, -1, 6, 0.32, 4.4, 1.35, 'primary');
+    addSteppedRamp(`ramp-r-${seed}`, obstacles, rightBaseX, 24, 0, -1, 6, 0.32, 4.4, 1.35, 'secondary');
+
     const jumpPadSpots: [number, number][] = [
-      [-12.5 + randRange(-1.2, 1.2, rng), 9.5 + randRange(-1.0, 1.0, rng)],
-      [12.5 + randRange(-1.2, 1.2, rng), 9.5 + randRange(-1.0, 1.0, rng)],
-      [randRange(-4.5, 4.5, rng), -27.5 + randRange(-2.0, 2.0, rng)],
+      [-23 + randRange(-1.5, 1.5, rng), 18 + randRange(-1.5, 1.5, rng)],
+      [23 + randRange(-1.5, 1.5, rng), 18 + randRange(-1.5, 1.5, rng)],
+      [-46 + randRange(-1.5, 1.5, rng), -12 + randRange(-2.0, 2.0, rng)],
+      [46 + randRange(-1.5, 1.5, rng), -12 + randRange(-2.0, 2.0, rng)],
+      [randRange(-6.0, 6.0, rng), -46 + randRange(-2.0, 2.0, rng)],
     ];
     jumpPadSpots.forEach(([jx, jz], idx) => {
       obstacles.push(
@@ -908,9 +929,9 @@ export function buildParkourLayout(
           jx,
           0,
           jz,
-          2.6,
+          2.8,
           0.25,
-          2.6,
+          2.8,
           idx % 2 === 0 ? 'primary' : 'secondary'
         )
       );
@@ -919,37 +940,42 @@ export function buildParkourLayout(
   }
 
   if (layoutName === 'ASCENSO ESPIRAL') {
-    const startAngle = 2.45 + randRange(-0.25, 0.25, rng);
-    const stepCount = 8;
+    const startAngle = 2.35 + randRange(-0.25, 0.25, rng);
+    const stepCount = 10;
     for (let i = 0; i < stepCount; i++) {
-      const angle = startAngle + i * 0.5;
-      const radius = 19.5 - i * 1.1;
+      const angle = startAngle + i * 0.48;
+      const radius = 38.0 - i * 1.6;
       const px = Math.cos(angle) * radius;
-      const pz = -10 + Math.sin(angle) * radius;
-      const py = 1.5 + i * 0.78;
+      const pz = ARENA_CENTER_Z + Math.sin(angle) * radius;
+      const py = 1.8 + i * 0.72;
       obstacles.push(
         createMapBox(
           `plat-sp-${seed}-${i}`,
-          'platform',
+          i % 3 === 2 ? 'bridge' : 'platform',
           px,
           py,
           pz,
-          5.6,
-          0.55,
-          5.2,
+          6.8,
+          0.6,
+          6.2,
           i % 2 === 0 ? 'primary' : 'secondary'
         )
       );
     }
 
+    // Elevated north command overlook bridge
     obstacles.push(
-      createMapBox(`plat-sp-hub-${seed}`, 'platform', 0, 7.2, -10, 7.6, 0.65, 7.6, 'primary')
+      createMapBox(`bridge-sp-hub-${seed}`, 'bridge', 0, 8.2, -38, 12.0, 0.65, 6.4, 'primary')
     );
+    addSteppedRamp(`ramp-sp-w-${seed}`, obstacles, -44, 16, 1, 0, 6, 0.32, 4.2, 1.4, 'primary');
+    addSteppedRamp(`ramp-sp-e-${seed}`, obstacles, 44, 16, -1, 0, 6, 0.32, 4.2, 1.4, 'secondary');
 
     const jumpPadSpots: [number, number][] = [
-      [-14.5 + randRange(-0.8, 0.8, rng), 7.5 + randRange(-0.8, 0.8, rng)],
-      [14.5 + randRange(-0.8, 0.8, rng), 7.5 + randRange(-0.8, 0.8, rng)],
-      [0, -29.5 + randRange(-1.0, 1.0, rng)],
+      [-26 + randRange(-1.2, 1.2, rng), 14 + randRange(-1.2, 1.2, rng)],
+      [26 + randRange(-1.2, 1.2, rng), 14 + randRange(-1.2, 1.2, rng)],
+      [-38, -32],
+      [38, -32],
+      [0, -52 + randRange(-1.5, 1.5, rng)],
     ];
     jumpPadSpots.forEach(([jx, jz], idx) => {
       obstacles.push(
@@ -959,9 +985,9 @@ export function buildParkourLayout(
           jx,
           0,
           jz,
-          2.6,
+          2.8,
           0.25,
-          2.6,
+          2.8,
           idx % 2 === 0 ? 'primary' : 'secondary'
         )
       );
@@ -970,39 +996,43 @@ export function buildParkourLayout(
   }
 
   if (layoutName === 'ANILLO REACTOR') {
-    const ringCount = 8;
-    const ringRadius = 20.5;
+    const ringCount = 10;
+    const ringRadius = 39.5;
     for (let i = 0; i < ringCount; i++) {
-      const angle = (i / ringCount) * Math.PI * 2 + Math.PI / 8;
+      const angle = (i / ringCount) * Math.PI * 2 + Math.PI / 10;
       const px = Math.cos(angle) * ringRadius;
-      const pz = -10 + Math.sin(angle) * ringRadius;
-      const py = i % 2 === 0 ? 2.8 : 4.4;
+      const pz = ARENA_CENTER_Z + Math.sin(angle) * ringRadius;
+      const py = i % 2 === 0 ? 3.2 : 5.2;
       obstacles.push(
         createMapBox(
           `plat-ring-${seed}-${i}`,
-          'platform',
+          i % 2 === 1 ? 'bridge' : 'platform',
           px,
           py,
           pz,
-          6.0,
-          0.55,
-          5.4,
+          7.4,
+          0.6,
+          6.4,
           i % 2 === 0 ? 'primary' : 'secondary'
         )
       );
     }
 
+    // Flank skybridges linking outer ring to inner overlooks
     obstacles.push(
-      createMapBox(`plat-rc-${seed}`, 'platform', 0, 5.4, -10, 7.4, 0.6, 7.4, 'primary'),
-      createMapBox(`plat-rl-${seed}`, 'platform', -10, 5.4, -10, 6.2, 0.55, 4.6, 'secondary'),
-      createMapBox(`plat-rr-${seed}`, 'platform', 10, 5.4, -10, 6.2, 0.55, 4.6, 'secondary')
+      createMapBox(`bridge-rc-n-${seed}`, 'bridge', 0, 5.8, -36, 13.0, 0.6, 5.4, 'primary'),
+      createMapBox(`plat-rl-${seed}`, 'platform', -24, 5.2, -10, 7.8, 0.6, 5.8, 'secondary'),
+      createMapBox(`plat-rr-${seed}`, 'platform', 24, 5.2, -10, 7.8, 0.6, 5.8, 'secondary')
     );
 
-    const diagRadius = 13;
+    addSteppedRamp(`ramp-ring-w-${seed}`, obstacles, -50, -10, 1, 0, 6, 0.32, 4.4, 1.4, 'primary');
+    addSteppedRamp(`ramp-ring-e-${seed}`, obstacles, 50, -10, -1, 0, 6, 0.32, 4.4, 1.4, 'secondary');
+
+    const diagRadius = 26;
     for (let i = 0; i < 4; i++) {
       const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
       const jx = Math.cos(angle) * diagRadius;
-      const jz = -10 + Math.sin(angle) * diagRadius;
+      const jz = ARENA_CENTER_Z + Math.sin(angle) * diagRadius;
       obstacles.push(
         createMapBox(
           `jpad-${seed}-${i}`,
@@ -1010,9 +1040,9 @@ export function buildParkourLayout(
           jx,
           0,
           jz,
-          2.6,
+          2.8,
           0.25,
-          2.6,
+          2.8,
           i % 2 === 0 ? 'primary' : 'secondary'
         )
       );
@@ -1021,44 +1051,50 @@ export function buildParkourLayout(
   }
 
   if (layoutName === 'PUENTES COLGANTES') {
-    const spanX = [-17, -9, 0, 9, 17];
+    const spanX = [-34, -18, 0, 18, 34];
     spanX.forEach((sx, idx) => {
-      const archY = idx === 2 ? 6.0 : idx === 1 || idx === 3 ? 4.8 : 3.2;
+      const archY = idx === 2 ? 6.6 : idx === 1 || idx === 3 ? 5.2 : 3.4;
       obstacles.push(
         createMapBox(
-          `plat-sky-n-${seed}-${idx}`,
-          'platform',
+          `bridge-sky-n-${seed}-${idx}`,
+          'bridge',
           sx,
           archY,
-          -20 + randRange(-0.8, 0.8, rng),
-          6.8,
-          0.55,
-          4.8,
+          -38 + randRange(-1.0, 1.0, rng),
+          11.2,
+          0.6,
+          5.2,
           idx % 2 === 0 ? 'primary' : 'secondary'
         ),
         createMapBox(
-          `plat-sky-s-${seed}-${idx}`,
-          'platform',
+          `plat-sky-f-${seed}-${idx}`,
+          idx === 2 ? 'bridge' : 'platform',
           sx,
-          archY - 0.6,
-          0 + randRange(-0.8, 0.8, rng),
-          6.4,
-          0.55,
-          4.6,
+          archY - 0.5,
+          24 + randRange(-1.0, 1.0, rng),
+          9.8,
+          0.6,
+          4.8,
           idx % 2 === 0 ? 'secondary' : 'primary'
         )
       );
     });
 
+    // Lateral flank connecting bridges on West & East
     obstacles.push(
-      createMapBox(`plat-sky-link-${seed}`, 'platform', 0, 5.8, -10, 6.2, 0.6, 8.2, 'primary')
+      createMapBox(`bridge-west-link-${seed}`, 'bridge', -36, 4.6, -10, 5.4, 0.6, 18.0, 'primary'),
+      createMapBox(`bridge-east-link-${seed}`, 'bridge', 36, 4.6, -10, 5.4, 0.6, 18.0, 'secondary')
     );
 
+    addSteppedRamp(`ramp-sky-w-${seed}`, obstacles, -45, 22, 1, 0, 6, 0.32, 4.2, 1.35, 'primary');
+    addSteppedRamp(`ramp-sky-e-${seed}`, obstacles, 45, 22, -1, 0, 6, 0.32, 4.2, 1.35, 'secondary');
+
     const bridgePads: [number, number][] = [
-      [-18.5, 6.5],
-      [18.5, 6.5],
-      [-18.5, -26.5],
-      [18.5, -26.5],
+      [-28, 12],
+      [28, 12],
+      [-28, -32],
+      [28, -32],
+      [0, -52],
     ];
     bridgePads.forEach(([jx, jz], idx) => {
       obstacles.push(
@@ -1068,9 +1104,9 @@ export function buildParkourLayout(
           jx,
           0,
           jz,
-          2.6,
+          2.8,
           0.25,
-          2.6,
+          2.8,
           idx % 2 === 0 ? 'primary' : 'secondary'
         )
       );
@@ -1080,23 +1116,24 @@ export function buildParkourLayout(
 
   if (layoutName === 'TERRAZAS ESCALONADAS') {
     const tiers = [
-      { x: -19, y: 1.8, z: 4, w: 7.0, d: 5.5 },
-      { x: 19, y: 1.8, z: 4, w: 7.0, d: 5.5 },
-      { x: -23, y: 3.6, z: -8, w: 6.8, d: 6.0 },
-      { x: 23, y: 3.6, z: -8, w: 6.8, d: 6.0 },
-      { x: -14, y: 5.2, z: -20, w: 7.2, d: 5.4 },
-      { x: 14, y: 5.2, z: -20, w: 7.2, d: 5.4 },
-      { x: 0, y: 6.8, z: -29, w: 9.2, d: 5.8 },
-      { x: 0, y: 3.4, z: -9, w: 6.2, d: 5.0 },
+      { x: -32, y: 2.0, z: 12, w: 8.6, d: 6.4, kind: 'platform' as MapBoxKind },
+      { x: 32, y: 2.0, z: 12, w: 8.6, d: 6.4, kind: 'platform' as MapBoxKind },
+      { x: -40, y: 4.0, z: -10, w: 8.4, d: 7.4, kind: 'platform' as MapBoxKind },
+      { x: 40, y: 4.0, z: -10, w: 8.4, d: 7.4, kind: 'platform' as MapBoxKind },
+      { x: -26, y: 5.8, z: -32, w: 9.2, d: 6.4, kind: 'bridge' as MapBoxKind },
+      { x: 26, y: 5.8, z: -32, w: 9.2, d: 6.4, kind: 'bridge' as MapBoxKind },
+      { x: 0, y: 7.4, z: -46, w: 13.0, d: 6.6, kind: 'bridge' as MapBoxKind },
+      { x: -18, y: 3.6, z: -10, w: 6.8, d: 5.6, kind: 'platform' as MapBoxKind },
+      { x: 18, y: 3.6, z: -10, w: 6.8, d: 5.6, kind: 'platform' as MapBoxKind },
     ];
     tiers.forEach((tier, idx) => {
       obstacles.push(
         createMapBox(
           `plat-ter-${seed}-${idx}`,
-          'platform',
-          tier.x + randRange(-1.0, 1.0, rng),
+          tier.kind,
+          tier.x + randRange(-1.2, 1.2, rng),
           tier.y,
-          tier.z + randRange(-0.8, 0.8, rng),
+          tier.z + randRange(-1.0, 1.0, rng),
           tier.w,
           0.6,
           tier.d,
@@ -1105,11 +1142,15 @@ export function buildParkourLayout(
       );
     });
 
+    addSteppedRamp(`ramp-ter-w-${seed}`, obstacles, -32, 23, 0, -1, 6, 0.32, 4.4, 1.35, 'primary');
+    addSteppedRamp(`ramp-ter-e-${seed}`, obstacles, 32, 23, 0, -1, 6, 0.32, 4.4, 1.35, 'secondary');
+
     const terracePads: [number, number][] = [
-      [-10.5, 8.2],
-      [10.5, 8.2],
-      [-21, -18],
-      [21, -18],
+      [-18, 18],
+      [18, 18],
+      [-36, -24],
+      [36, -24],
+      [0, -56],
     ];
     terracePads.forEach(([jx, jz], idx) => {
       obstacles.push(
@@ -1119,9 +1160,9 @@ export function buildParkourLayout(
           jx,
           0,
           jz,
-          2.6,
+          2.8,
           0.25,
-          2.6,
+          2.8,
           idx % 2 === 0 ? 'secondary' : 'primary'
         )
       );
@@ -1129,12 +1170,12 @@ export function buildParkourLayout(
     return;
   }
 
-  // FORTALEZA CRUZADA
+  // FORTALEZA CRUZADA (72m expanded)
   const corners: [number, number][] = [
-    [-19, 2],
-    [19, 2],
-    [-19, -24],
-    [19, -24],
+    [-34, 12],
+    [34, 12],
+    [-34, -36],
+    [34, -36],
   ];
   corners.forEach(([cx, cz], idx) => {
     obstacles.push(
@@ -1142,39 +1183,42 @@ export function buildParkourLayout(
         `plat-bastion-${seed}-${idx}`,
         'platform',
         cx,
-        4.6,
+        5.0,
         cz,
-        6.8,
-        0.6,
-        6.8,
+        8.8,
+        0.65,
+        8.8,
         idx % 2 === 0 ? 'primary' : 'secondary'
       ),
       createMapBox(
         `plat-step-${seed}-${idx}`,
         'platform',
         cx,
-        2.2,
-        cz > -10 ? cz + 7.2 : cz - 7.2,
-        5.2,
-        0.55,
-        4.6,
+        2.4,
+        cz > -10 ? cz + 10.2 : cz - 10.2,
+        6.4,
+        0.6,
+        5.4,
         idx % 2 === 0 ? 'secondary' : 'primary'
       )
     );
   });
 
   obstacles.push(
-    createMapBox(`plat-chub-${seed}`, 'platform', 0, 5.4, -11, 7.0, 0.6, 7.0, 'primary'),
-    createMapBox(`plat-cleft-${seed}`, 'platform', -9.6, 5.4, -11, 6.2, 0.55, 4.4, 'secondary'),
-    createMapBox(`plat-cright-${seed}`, 'platform', 9.6, 5.4, -11, 6.2, 0.55, 4.4, 'secondary'),
-    createMapBox(`plat-cback-${seed}`, 'platform', 0, 5.4, -21, 5.2, 0.55, 6.0, 'primary')
+    createMapBox(`bridge-chub-${seed}`, 'bridge', 0, 5.8, -36, 14.0, 0.6, 6.2, 'primary'),
+    createMapBox(`bridge-cleft-${seed}`, 'bridge', -19, 5.8, -12, 8.6, 0.6, 5.4, 'secondary'),
+    createMapBox(`bridge-cright-${seed}`, 'bridge', 19, 5.8, -12, 8.6, 0.6, 5.4, 'secondary'),
+    createMapBox(`plat-cback-${seed}`, 'platform', 0, 5.8, -50, 9.2, 0.6, 6.8, 'primary')
   );
 
+  addSteppedRamp(`ramp-fort-w-${seed}`, obstacles, -45, 12, 1, 0, 6, 0.32, 4.4, 1.35, 'primary');
+  addSteppedRamp(`ramp-fort-e-${seed}`, obstacles, 45, 12, -1, 0, 6, 0.32, 4.4, 1.35, 'secondary');
+
   const fortressPads: [number, number][] = [
-    [-11.5, 7.8],
-    [11.5, 7.8],
-    [-11.5, -28.5],
-    [11.5, -28.5],
+    [-20, 14],
+    [20, 14],
+    [-20, -44],
+    [20, -44],
   ];
   fortressPads.forEach(([jx, jz], idx) => {
     obstacles.push(
@@ -1184,9 +1228,9 @@ export function buildParkourLayout(
         jx,
         0,
         jz,
-        2.6,
+        2.8,
         0.25,
-        2.6,
+        2.8,
         idx % 2 === 0 ? 'primary' : 'secondary'
       )
     );
@@ -1218,6 +1262,72 @@ export function getLevelMapPreview(level: number): { theme: MapTheme; layoutName
   };
 }
 
+function addFlankBunker(
+  idPrefix: string,
+  obstacles: MapBox[],
+  x: number,
+  z: number,
+  facingSignX: 1 | -1,
+  accent: 'primary' | 'secondary'
+) {
+  // Open-front tactical bunker with side cheek walls and walkable rooftop (h=3.2m)
+  const roofY = 3.2;
+  const sideWallX = x - facingSignX * 2.4;
+  obstacles.push(
+    createMapBox(`${idPrefix}-back`, 'bunker', sideWallX, 0, z, 1.4, roofY, 8.2, accent),
+    createMapBox(`${idPrefix}-north`, 'bunker', x, 0, z - 3.6, 5.2, roofY, 1.2, accent),
+    createMapBox(`${idPrefix}-south`, 'bunker', x, 0, z + 3.6, 5.2, roofY, 1.2, accent),
+    createMapBox(`${idPrefix}-roof`, 'platform', x, roofY, z, 6.2, 0.5, 8.6, accent)
+  );
+}
+
+function addSecretAlcove(
+  idPrefix: string,
+  obstacles: MapBox[],
+  cx: number,
+  cz: number,
+  outwardDirX: 1 | -1,
+  accent: 'primary' | 'secondary'
+) {
+  // Secret alcove framed on 3 sides by weathered 'secret_wall' blocks, leaving the inward side open to enter
+  obstacles.push(
+    createMapBox(`${idPrefix}-back`, 'secret_wall', cx + outwardDirX * 3.8, 0, cz, 1.2, 4.2, 8.4, accent),
+    createMapBox(`${idPrefix}-n`, 'secret_wall', cx, 0, cz - 3.8, 7.6, 3.8, 1.2, accent),
+    createMapBox(`${idPrefix}-s`, 'secret_wall', cx, 0, cz + 3.8, 7.6, 3.8, 1.2, accent)
+  );
+}
+
+function canPlaceNonOverlapping(
+  obstacles: MapBox[],
+  x: number,
+  minY: number,
+  z: number,
+  w: number,
+  d: number,
+  pad = 2.0
+): boolean {
+  if (!isInsideArenaBounds(x, z, w, d, 3.5)) return false;
+  if (!isClearOfCriticalZones(x, minY, z, w, d)) return false;
+
+  const minX = x - w / 2;
+  const maxX = x + w / 2;
+  const minZ = z - d / 2;
+  const maxZ = z + d / 2;
+
+  for (const other of obstacles) {
+    if (
+      minX - pad < other.maxX &&
+      maxX + pad > other.minX &&
+      minZ - pad < other.maxZ &&
+      maxZ + pad > other.minZ &&
+      minY < other.maxY + 0.5
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function generateMapForLevel(level: number, randomizeSalt = false): GeneratedMap {
   const safeLevel = Math.max(1, Math.floor(level));
   const { theme, layoutName } = getLevelMapPreview(safeLevel);
@@ -1227,110 +1337,88 @@ export function generateMapForLevel(level: number, randomizeSalt = false): Gener
   const rng = createSeededRng(seed || 1337);
   const obstacles: MapBox[] = [];
 
-  // Arena floor: clean, open, professional sci-fi combat bowl.
-  // Flank defensive walls and corner radar towers enclose the combat perimeter cleanly,
-  // leaving the central duel corridor (x: -20 to +20) completely open and unobstructed.
+  // 1. Expanded 72m radius tactical cover ring: keeps central duel corridor clear while creating
+  // rich mid-range cover, flank bunkers, outer watchtowers, and crate clusters.
   const authoredCover = [
-    { id: 'cover-nw', kind: 'wall' as const, x: -22, z: -26, w: 7.5, h: 4.5, d: 2.0, accent: 'primary' as const },
-    { id: 'cover-ne', kind: 'wall' as const, x: 22, z: -26, w: 7.5, h: 4.5, d: 2.0, accent: 'secondary' as const },
-    { id: 'cover-sw', kind: 'barrier' as const, x: -26, z: 4, w: 6.5, h: 1.6, d: 1.8, accent: 'secondary' as const },
-    { id: 'cover-se', kind: 'barrier' as const, x: 26, z: 4, w: 6.5, h: 1.6, d: 1.8, accent: 'primary' as const },
-    { id: 'cover-mid-w', kind: 'barrier' as const, x: -16, z: -12, w: 5.2, h: 1.8, d: 1.6, accent: 'secondary' as const },
-    { id: 'cover-mid-e', kind: 'barrier' as const, x: 16, z: -12, w: 5.2, h: 1.8, d: 1.6, accent: 'primary' as const },
-    { id: 'cover-west', kind: 'tower' as const, x: -34, z: -46, w: 4.0, h: 9.0, d: 4.0, accent: 'primary' as const },
-    { id: 'cover-east', kind: 'tower' as const, x: 34, z: -46, w: 4.0, h: 9.0, d: 4.0, accent: 'secondary' as const },
+    // Mid-field flank cover walls & barriers (20m - 36m)
+    { id: 'cover-nw', kind: 'wall' as MapBoxKind, x: -25, z: -30, w: 8.2, h: 4.5, d: 2.0, accent: 'primary' as const },
+    { id: 'cover-ne', kind: 'wall' as MapBoxKind, x: 25, z: -30, w: 8.2, h: 4.5, d: 2.0, accent: 'secondary' as const },
+    { id: 'cover-sw', kind: 'barrier' as MapBoxKind, x: -24, z: 8, w: 7.0, h: 1.7, d: 1.8, accent: 'secondary' as const },
+    { id: 'cover-se', kind: 'barrier' as MapBoxKind, x: 24, z: 8, w: 7.0, h: 1.7, d: 1.8, accent: 'primary' as const },
+    { id: 'cover-mid-w', kind: 'barrier' as MapBoxKind, x: -17, z: -12, w: 5.5, h: 1.8, d: 1.6, accent: 'secondary' as const },
+    { id: 'cover-mid-e', kind: 'barrier' as MapBoxKind, x: 17, z: -12, w: 5.5, h: 1.8, d: 1.6, accent: 'primary' as const },
+
+    // Outer-ring watchtowers & flank defensive walls (40m - 64m)
+    { id: 'tower-nw', kind: 'tower' as MapBoxKind, x: -42, z: -50, w: 4.4, h: 10.5, d: 4.4, accent: 'primary' as const },
+    { id: 'tower-ne', kind: 'tower' as MapBoxKind, x: 42, z: -50, w: 4.4, h: 10.5, d: 4.4, accent: 'secondary' as const },
+    { id: 'tower-sw', kind: 'tower' as MapBoxKind, x: -42, z: 30, w: 4.2, h: 9.5, d: 4.2, accent: 'secondary' as const },
+    { id: 'tower-se', kind: 'tower' as MapBoxKind, x: 42, z: 30, w: 4.2, h: 9.5, d: 4.2, accent: 'primary' as const },
+
+    // North-perimeter heavy cover line
+    { id: 'cover-north-c', kind: 'wall' as MapBoxKind, x: 0, z: -60, w: 12.0, h: 4.2, d: 2.2, accent: 'primary' as const },
+    { id: 'cover-north-w', kind: 'barrier' as MapBoxKind, x: -18, z: -56, w: 7.5, h: 2.0, d: 1.8, accent: 'secondary' as const },
+    { id: 'cover-north-e', kind: 'barrier' as MapBoxKind, x: 18, z: -56, w: 7.5, h: 2.0, d: 1.8, accent: 'secondary' as const },
   ];
+
   for (const cover of authoredCover) {
-    obstacles.push(createMapBox(`authored-${seed}-${cover.id}`, cover.kind, cover.x, 0, cover.z, cover.w, cover.h, cover.d, cover.accent));
+    if (isInsideArenaBounds(cover.x, cover.z, cover.w, cover.d, 2.5)) {
+      obstacles.push(
+        createMapBox(
+          `authored-${seed}-${cover.id}`,
+          cover.kind,
+          cover.x,
+          0,
+          cover.z,
+          cover.w,
+          cover.h,
+          cover.d,
+          cover.accent
+        )
+      );
+    }
   }
 
-  // Clean sightlines: authored perimeter cover provides balanced tactical flank defense
-  // without spawning random clutter in the central duel area.
-  const targetGroundCount = 0;
-  const arenaCenterZ = -10;
-  const spawnX = 0;
-  const spawnZ = 14;
-  const spawnClearRadius = 9.5;
-  const portalPlazaClearRadius =
-    safeLevel === 10 || safeLevel === 20 || safeLevel === 30 || safeLevel === 40 ? 6.5 : 0;
-  const paddingBetweenBoxes = 2.2;
-  const coverAnchors: [number, number][] = [
-    [-25, 4], [25, 4],
-    [-28, -22], [28, -22],
-    [-11, -39], [11, -39],
-    [0, -45], [0, 22],
+  // 2. Outer Flank Bunkers (West & East wings at ~52m from arena center)
+  addFlankBunker(`bunker-w-${seed}`, obstacles, -50, -14, -1, 'primary');
+  addFlankBunker(`bunker-e-${seed}`, obstacles, 50, -14, 1, 'secondary');
+
+  // 3. Secret Alcoves in the 50m-62m outer flank ring (varied slightly by level parity/seed)
+  const westSecretZ = safeLevel % 2 === 0 ? -36 : 16;
+  const eastSecretZ = safeLevel % 2 === 0 ? 16 : -36;
+  const westSecretPos: [number, number, number] = [-52 + randRange(-1.5, 1.5, rng), 0, westSecretZ];
+  const eastSecretPos: [number, number, number] = [52 + randRange(-1.5, 1.5, rng), 0, eastSecretZ];
+
+  addSecretAlcove(`secret-alcove-w-${seed}`, obstacles, westSecretPos[0], westSecretPos[2], -1, 'secondary');
+  addSecretAlcove(`secret-alcove-e-${seed}`, obstacles, eastSecretPos[0], eastSecretPos[2], 1, 'primary');
+
+  // 4. Wire multi-tier parkour verticality, bridges, ramps & jumppads into ALL 50 levels!
+  buildParkourLayout(layoutName, seed, obstacles, rng);
+
+  // 5. Outer-ring procedural crate clusters & tactical flank barriers (keeps center clear)
+  const outerAnchors: [number, number][] = [
+    [-34, 4], [34, 4],
+    [-36, -24], [36, -24],
+    [-26, -48], [26, -48],
+    [-24, 34], [24, 34],
+    [-54, 4], [54, 4],
+    [-16, 38], [16, 38],
   ];
 
-  let groundCreated = 0;
-  let attempts = 0;
-  while (groundCreated < targetGroundCount && attempts < 350) {
-    attempts++;
-
+  let outerCreated = 0;
+  for (let i = 0; i < outerAnchors.length && outerCreated < 8; i++) {
+    const [ax, az] = outerAnchors[(i + safeLevel) % outerAnchors.length];
+    const x = ax + randRange(-2.4, 2.4, rng);
+    const z = az + randRange(-2.4, 2.4, rng);
     const roll = rng();
-    let kind: MapBox['kind'];
-    let w: number;
-    let h: number;
-    let d: number;
+    const kind: MapBoxKind = roll < 0.5 ? 'crate' : roll < 0.8 ? 'barrier' : 'wall';
+    const w = kind === 'crate' ? randRange(2.8, 3.8, rng) : randRange(5.0, 7.5, rng);
+    const d = kind === 'crate' ? randRange(2.8, 3.8, rng) : randRange(1.5, 2.0, rng);
+    const h = kind === 'crate' ? randRange(1.6, 2.4, rng) : kind === 'barrier' ? randRange(1.4, 1.9, rng) : randRange(3.2, 4.2, rng);
 
-    if (roll < 0.28) {
-      kind = 'wall';
-      const horizontal = rng() > 0.5;
-      w = horizontal ? randRange(6.5, 12.0, rng) : randRange(1.6, 2.4, rng);
-      d = horizontal ? randRange(1.6, 2.4, rng) : randRange(6.5, 12.0, rng);
-      h = randRange(3.8, 6.6, rng);
-    } else if (roll < 0.58) {
-      kind = 'crate';
-      w = randRange(2.6, 4.4, rng);
-      d = randRange(2.6, 4.4, rng);
-      h = randRange(1.4, 2.2, rng);
-    } else if (roll < 0.8) {
-      kind = 'barrier';
-      const horizontal = rng() > 0.5;
-      w = horizontal ? randRange(4.5, 8.5, rng) : randRange(1.2, 1.8, rng);
-      d = horizontal ? randRange(1.2, 1.8, rng) : randRange(4.5, 8.5, rng);
-      h = randRange(1.3, 1.9, rng);
-    } else {
-      kind = 'tower';
-      w = randRange(3.0, 4.4, rng);
-      d = randRange(3.0, 4.4, rng);
-      h = randRange(7.0, 12.0, rng);
-    }
-
-    const [anchorX, anchorZ] = coverAnchors[groundCreated % coverAnchors.length];
-    const x = anchorX + randRange(-2.2, 2.2, rng);
-    const z = anchorZ + randRange(-1.8, 1.8, rng);
-
-    const distToSpawn = Math.hypot(x - spawnX, z - spawnZ);
-    if (distToSpawn < spawnClearRadius + Math.max(w, d) * 0.5) continue;
-
-    if (portalPlazaClearRadius > 0) {
-      const distToPortal = Math.hypot(x, z - arenaCenterZ);
-      if (distToPortal < portalPlazaClearRadius + Math.max(w, d) * 0.5) continue;
-    }
-
-    const minX = x - w / 2;
-    const maxX = x + w / 2;
-    const minZ = z - d / 2;
-    const maxZ = z + d / 2;
-
-    let overlaps = false;
-    for (const other of obstacles) {
-      const pad = other.kind === 'platform' || other.kind === 'jumppad' ? 1.5 : paddingBetweenBoxes;
-      if (
-        minX - pad < other.maxX &&
-        maxX + pad > other.minX &&
-        minZ - pad < other.maxZ &&
-        maxZ + pad > other.minZ
-      ) {
-        overlaps = true;
-        break;
-      }
-    }
-    if (overlaps) continue;
-
+    if (!canPlaceNonOverlapping(obstacles, x, 0, z, w, d, 2.2)) continue;
     obstacles.push(
       createMapBox(
-        `obs-${seed}-${groundCreated}`,
+        `outer-${seed}-${outerCreated}`,
         kind,
         x,
         0,
@@ -1338,17 +1426,87 @@ export function generateMapForLevel(level: number, randomizeSalt = false): Gener
         w,
         h,
         d,
-        rng() > 0.45 ? 'primary' : 'secondary'
+        rng() > 0.5 ? 'primary' : 'secondary'
       )
     );
-    groundCreated++;
+    outerCreated++;
   }
+
+  // 6. Interactive Nodes: 3 Destructible Plasma Barrels + 2 Tactical Relays + 2 Secret Caches
+  const barrelSpots: [number, number, number][] = [
+    [-21 + randRange(-1.5, 1.5, rng), 0, -18 + randRange(-1.5, 1.5, rng)],
+    [21 + randRange(-1.5, 1.5, rng), 0, -18 + randRange(-1.5, 1.5, rng)],
+    [randRange(-5, 5, rng), 0, -44 + randRange(-2, 2, rng)],
+  ];
+
+  const relaySpots: [number, number, number][] = [
+    [-47, 0, -14],
+    [47, 0, -14],
+  ];
+
+  const interactiveNodes: InteractiveNode[] = [
+    ...barrelSpots.map((pos, idx) => ({
+      id: `barrel-${seed}-${idx}`,
+      kind: 'BARREL' as const,
+      pos,
+      activated: false,
+      label: 'BARRIL DE PLASMA',
+    })),
+    ...relaySpots.map((pos, idx) => ({
+      id: `relay-${seed}-${idx}`,
+      kind: 'RELAY' as const,
+      pos,
+      activated: false,
+      label: idx === 0 ? 'REPETIDOR TÁCTICO OESTE' : 'REPETIDOR TÁCTICO ESTE',
+    })),
+    {
+      id: `secret-cache-${seed}-w`,
+      kind: 'SECRET_CACHE' as const,
+      pos: [westSecretPos[0], 0, westSecretPos[2]],
+      activated: false,
+      label: 'ALIJO SECRETO OESTE',
+      rewardNanites: 25 + Math.floor(safeLevel / 5) * 5,
+    },
+    {
+      id: `secret-cache-${seed}-e`,
+      kind: 'SECRET_CACHE' as const,
+      pos: [eastSecretPos[0], 0, eastSecretPos[2]],
+      activated: false,
+      label: 'ALIJO SECRETO ESTE',
+      rewardNanites: 25 + Math.floor(safeLevel / 5) * 5,
+    },
+  ];
+
+  // 7. Secret Zones matching the 2 secret flank alcoves
+  const secretZones: SecretZone[] = [
+    {
+      id: `secret-zone-${seed}-w`,
+      pos: [westSecretPos[0], 0, westSecretPos[2]],
+      radius: 4.8,
+      discovered: false,
+      rewardLabel: 'BÓVEDA DE FLANCO OESTE',
+    },
+    {
+      id: `secret-zone-${seed}-e`,
+      pos: [eastSecretPos[0], 0, eastSecretPos[2]],
+      radius: 4.8,
+      discovered: false,
+      rewardLabel: 'BÓVEDA DE FLANCO ESTE',
+    },
+  ];
+
+  const biomeEvent = getBiomeEventForChapter(theme.chapter);
+  const routesSummary = `ARENA ${ARENA_MAX_RADIUS * 2}M (PERÍMETRO ${ARENA_PERIMETER_RADIUS}M) · CORREDOR CENTRAL · FLANCOS CON BÚNKERES Y PUENTES (${layoutName}) · 2 ZONAS SECRETAS`;
 
   return {
     seed,
     layoutName,
     theme,
     obstacles,
+    interactiveNodes,
+    secretZones,
+    biomeEvent,
+    routesSummary,
   };
 }
 

@@ -3,11 +3,12 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../game/gameState';
 import { CHAPTER_META } from '../../game/mapGenerator';
+import { ARENA_CENTER_Z } from '../../game/config';
 import { SceneState } from '../../game/sceneState';
 import { playPortalWarp } from '../../game/AudioSystem';
 
 const PORTAL_X = 0;
-const PORTAL_Z = -10;
+const PORTAL_Z = ARENA_CENTER_Z;
 
 const PORTAL_VORTEX_VERTEX = `
   varying vec2 vUv;
@@ -60,16 +61,11 @@ export const BiomePortal = () => {
   const outerRingRef = useRef<THREE.Mesh>(null);
   const innerRingRef = useRef<THREE.Mesh>(null);
   const pulseBaseRef = useRef<THREE.Mesh>(null);
+  const vortexMatRef = useRef<THREE.ShaderMaterial>(null);
   const triggeredRef = useRef(false);
 
-  useEffect(() => {
-    if (roundState === 'PORTAL_ACTIVE') {
-      triggeredRef.current = false;
-    }
-  }, [roundState]);
-
-  const vortexMat = useMemo(() => {
-    return new THREE.ShaderMaterial({
+  const vortexShaderArgs = useMemo<THREE.ShaderMaterialParameters>(
+    () => ({
       vertexShader: PORTAL_VORTEX_VERTEX,
       fragmentShader: PORTAL_VORTEX_FRAGMENT,
       uniforms: {
@@ -81,21 +77,30 @@ export const BiomePortal = () => {
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
-    });
-  }, []);
+    }),
+    []
+  );
 
   useEffect(() => {
-    vortexMat.uniforms.uColor.value.set(accentHex);
-  }, [accentHex, vortexMat]);
+    if (roundState === 'PORTAL_ACTIVE') {
+      triggeredRef.current = false;
+    }
+  }, [roundState]);
 
-  useEffect(() => () => vortexMat.dispose(), [vortexMat]);
+  useEffect(() => {
+    if (vortexMatRef.current) {
+      vortexMatRef.current.uniforms.uColor.value.set(accentHex);
+    }
+  }, [accentHex, isVisible]);
 
   useFrame(({ clock }, delta) => {
     if (!isVisible) return;
     const t = clock.elapsedTime;
     const dt = Math.min(delta, 0.05);
 
-    vortexMat.uniforms.uTime.value = t;
+    if (vortexMatRef.current) {
+      vortexMatRef.current.uniforms.uTime.value = t;
+    }
 
     if (outerRingRef.current) {
       outerRingRef.current.rotation.z += dt * 1.45;
@@ -137,8 +142,9 @@ export const BiomePortal = () => {
       </mesh>
 
       {/* Swirling Dimensional Vortex Disc */}
-      <mesh position={[0, 4.0, 0]} material={vortexMat}>
+      <mesh position={[0, 4.0, 0]}>
         <circleGeometry args={[3.2, 48]} />
+        <shaderMaterial ref={vortexMatRef} args={[vortexShaderArgs]} />
       </mesh>
 
       {/* Outer & Inner Counter-Rotating Stargate Energy Rings */}

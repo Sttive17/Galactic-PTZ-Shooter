@@ -2,12 +2,23 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../game/gameState';
+import { ARENA_CENTER_Z } from '../../game/config';
 
 const COMET_COUNT = 5;
 
 const _upAxis = new THREE.Vector3(0, 1, 0);
 const _cometDir = new THREE.Vector3();
 const _cometPos = new THREE.Vector3();
+
+function makeDeterministicPrng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 const NEBULA_VERTEX = `
   varying vec3 vWorldDir;
@@ -102,13 +113,75 @@ interface CometState {
 
 const COMET_COLORS = ['#e0f2fe', '#7dd3fc', '#c084fc', '#fde68a', '#67e8f9'];
 
+const AURORA_CONFIGS = [
+  { radius: 175, height: 42, y: 82, thetaStart: Math.PI * 0.85, thetaLength: 0.95, rotZ: 0.14, phase: 0.0, speed: 0.55 },
+  { radius: 188, height: 36, y: 94, thetaStart: Math.PI * 1.15, thetaLength: 0.8, rotZ: -0.1, phase: 2.1, speed: 0.42 },
+  { radius: 182, height: 44, y: 86, thetaStart: Math.PI * 0.25, thetaLength: 1.05, rotZ: 0.08, phase: 4.3, speed: 0.48 },
+];
+
+const AuroraRibbon = ({
+  cfg,
+  skyTintB,
+  skyTintC,
+}: {
+  cfg: (typeof AURORA_CONFIGS)[number];
+  skyTintB: [number, number, number];
+  skyTintC: [number, number, number];
+}) => {
+  const matRef = useRef<THREE.ShaderMaterial>(null);
+
+  const shaderArgs = useMemo<THREE.ShaderMaterialParameters>(
+    () => ({
+      vertexShader: AURORA_VERTEX,
+      fragmentShader: AURORA_FRAGMENT,
+      uniforms: {
+        uTime: { value: 0 },
+        uPhase: { value: cfg.phase },
+        uWaveSpeed: { value: cfg.speed },
+        uColorB: { value: new THREE.Color(...skyTintB) },
+        uColorC: { value: new THREE.Color(...skyTintC) },
+      },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cfg.phase, cfg.speed]
+  );
+
+  useEffect(() => {
+    if (!matRef.current) return;
+    matRef.current.uniforms.uColorB.value.setRGB(...skyTintB);
+    matRef.current.uniforms.uColorC.value.setRGB(...skyTintC);
+  }, [skyTintB, skyTintC]);
+
+  useFrame(({ clock }) => {
+    if (matRef.current) {
+      matRef.current.uniforms.uTime.value = clock.elapsedTime;
+    }
+  });
+
+  return (
+    <mesh position={[0, cfg.y, ARENA_CENTER_Z]} rotation={[0, 0, cfg.rotZ]}>
+      <cylinderGeometry
+        args={[cfg.radius, cfg.radius * 0.96, cfg.height, 64, 6, true, cfg.thetaStart, cfg.thetaLength]}
+      />
+      <shaderMaterial ref={matRef} args={[shaderArgs]} />
+    </mesh>
+  );
+};
+
 export const SpaceBackdrop = () => {
   const graphics = useGameStore((state) => state.settings.graphics);
   const activeStarCount = graphics?.starCount ?? 1000;
   const complexShaders = graphics?.complexShaders ?? false;
+  const theme = useGameStore((state) => state.currentMap.theme);
 
   const starRef = useRef<THREE.Points>(null);
   const starMatRef = useRef<THREE.PointsMaterial>(null);
+  const nebulaMatRef = useRef<THREE.ShaderMaterial>(null);
   const sunCorona1Ref = useRef<THREE.Mesh>(null);
   const sunCorona2Ref = useRef<THREE.Mesh>(null);
   const gasGiantRef = useRef<THREE.Group>(null);
@@ -120,9 +193,11 @@ export const SpaceBackdrop = () => {
   const beacon1MatRef = useRef<THREE.MeshBasicMaterial>(null);
   const beacon2MatRef = useRef<THREE.MeshBasicMaterial>(null);
   const cometRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const cometMatRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
 
-  // Procedural multi-tinted Starfield (dynamic count based on GPU capability)
+  // Procedural deterministic multi-tinted Starfield
   const starGeo = useMemo(() => {
+    const rng = makeDeterministicPrng(activeStarCount * 7919 + 42);
     const geo = new THREE.BufferGeometry();
     const positions = new Float32Array(activeStarCount * 3);
     const colors = new Float32Array(activeStarCount * 3);
@@ -134,18 +209,18 @@ export const SpaceBackdrop = () => {
     ];
 
     for (let i = 0; i < activeStarCount; i++) {
-      const u = Math.random();
-      const v = Math.random();
+      const u = rng();
+      const v = rng();
       const theta = 2 * Math.PI * u;
       const phi = Math.acos(2 * v - 1);
-      const radius = 255 + Math.random() * 170;
+      const radius = 265 + rng() * 170;
 
       positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
       positions[i * 3 + 1] = Math.abs(radius * Math.cos(phi)) - 35;
       positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
 
-      const c = palette[Math.floor(Math.random() * palette.length)];
-      const brightness = 0.55 + Math.random() * 0.45;
+      const c = palette[Math.floor(rng() * palette.length)];
+      const brightness = 0.55 + rng() * 0.45;
       colors[i * 3] = c.r * brightness;
       colors[i * 3 + 1] = c.g * brightness;
       colors[i * 3 + 2] = c.b * brightness;
@@ -156,13 +231,9 @@ export const SpaceBackdrop = () => {
     return geo;
   }, [activeStarCount]);
 
-  const theme = useGameStore((state) => state.currentMap.theme);
-
-  // Procedural GLSL Cosmic Nebula Clouds Sky Sphere
-  const nebula = useMemo(() => {
+  const nebulaShaderArgs = useMemo<THREE.ShaderMaterialParameters>(() => {
     const initialTheme = useGameStore.getState().currentMap.theme;
-    const geo = new THREE.SphereGeometry(380, 32, 24);
-    const mat = new THREE.ShaderMaterial({
+    return {
       vertexShader: NEBULA_VERTEX,
       fragmentShader: NEBULA_FRAGMENT,
       uniforms: {
@@ -176,68 +247,8 @@ export const SpaceBackdrop = () => {
       depthWrite: false,
       transparent: true,
       fog: false,
-    });
-    return { geo, mat };
+    };
   }, []);
-
-  // 3 Animated Aurora Borealis Curtain Ribbons
-  const auroraRibbons = useMemo(() => {
-    const initialTheme = useGameStore.getState().currentMap.theme;
-    const configs = [
-      { radius: 155, height: 42, y: 74, thetaStart: Math.PI * 0.85, thetaLength: 0.95, rotZ: 0.14, phase: 0.0, speed: 0.55 },
-      { radius: 168, height: 36, y: 88, thetaStart: Math.PI * 1.15, thetaLength: 0.8, rotZ: -0.1, phase: 2.1, speed: 0.42 },
-      { radius: 162, height: 44, y: 78, thetaStart: Math.PI * 0.25, thetaLength: 1.05, rotZ: 0.08, phase: 4.3, speed: 0.48 },
-    ];
-
-    return configs.map((cfg) => {
-      const geo = new THREE.CylinderGeometry(
-        cfg.radius,
-        cfg.radius * 0.96,
-        cfg.height,
-        64,
-        6,
-        true,
-        cfg.thetaStart,
-        cfg.thetaLength
-      );
-      const mat = new THREE.ShaderMaterial({
-        vertexShader: AURORA_VERTEX,
-        fragmentShader: AURORA_FRAGMENT,
-        uniforms: {
-          uTime: { value: 0 },
-          uPhase: { value: cfg.phase },
-          uWaveSpeed: { value: cfg.speed },
-          uColorB: { value: new THREE.Color(...initialTheme.skyTintB) },
-          uColorC: { value: new THREE.Color(...initialTheme.skyTintC) },
-        },
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        fog: false,
-      });
-      return { geo, mat, y: cfg.y, rotZ: cfg.rotZ };
-    });
-  }, []);
-
-  // 5 Shooting Stars / Comets shared resources
-  const cometGeo = useMemo(() => new THREE.CylinderGeometry(0.08, 0.6, 26, 8), []);
-  const cometMaterials = useMemo(
-    () =>
-      COMET_COLORS.map(
-        (col) =>
-          new THREE.MeshBasicMaterial({
-            color: col,
-            transparent: true,
-            opacity: 0,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            toneMapped: false,
-            fog: false,
-          })
-      ),
-    []
-  );
 
   const cometStates = useRef<CometState[]>(
     Array.from({ length: COMET_COUNT }, (_, idx) => {
@@ -253,30 +264,20 @@ export const SpaceBackdrop = () => {
     })
   );
 
-  // Sync outer space nebula & aurora shaders with the active biome palette
+  // Sync outer space nebula shader with the active biome palette
   useEffect(() => {
-    nebula.mat.uniforms.uColorA.value.setRGB(...theme.skyTintA);
-    nebula.mat.uniforms.uColorB.value.setRGB(...theme.skyTintB);
-    nebula.mat.uniforms.uColorC.value.setRGB(...theme.skyTintC);
-    for (const ribbon of auroraRibbons) {
-      ribbon.mat.uniforms.uColorB.value.setRGB(...theme.skyTintB);
-      ribbon.mat.uniforms.uColorC.value.setRGB(...theme.skyTintC);
+    if (nebulaMatRef.current) {
+      nebulaMatRef.current.uniforms.uColorA.value.setRGB(...theme.skyTintA);
+      nebulaMatRef.current.uniforms.uColorB.value.setRGB(...theme.skyTintB);
+      nebulaMatRef.current.uniforms.uColorC.value.setRGB(...theme.skyTintC);
     }
-  }, [theme, nebula, auroraRibbons]);
+  }, [theme, complexShaders]);
 
   useEffect(() => {
     return () => {
       starGeo.dispose();
-      nebula.geo.dispose();
-      nebula.mat.dispose();
-      cometGeo.dispose();
-      cometMaterials.forEach((m) => m.dispose());
-      auroraRibbons.forEach((r) => {
-        r.geo.dispose();
-        r.mat.dispose();
-      });
     };
-  }, [starGeo, nebula, cometGeo, cometMaterials, auroraRibbons]);
+  }, [starGeo]);
 
   useFrame(({ clock }, delta) => {
     const t = clock.elapsedTime;
@@ -290,11 +291,8 @@ export const SpaceBackdrop = () => {
       starMatRef.current.opacity = 0.86 + Math.cos(t * 1.9) * 0.1;
     }
 
-    if (complexShaders) {
-      nebula.mat.uniforms.uTime.value = t;
-      auroraRibbons.forEach((r) => {
-        r.mat.uniforms.uTime.value = t;
-      });
+    if (complexShaders && nebulaMatRef.current) {
+      nebulaMatRef.current.uniforms.uTime.value = t;
     }
 
     if (sunCorona1Ref.current) {
@@ -314,20 +312,19 @@ export const SpaceBackdrop = () => {
       crimsonMoonRef.current.rotation.y += dt * 0.025;
     }
 
-    // Distant orbital ring station slow rotation
     if (stationRef.current) {
       stationRef.current.rotation.y += dt * 0.045;
     }
 
-    // 2 Passing starships orbiting beyond the geodesic dome
+    // 2 Passing starships orbiting beyond the 105m geodesic dome
     if (ship1Ref.current) {
       const a1 = t * 0.09;
-      ship1Ref.current.position.set(Math.cos(a1) * 185, 68 + Math.sin(t * 0.4) * 5, -10 + Math.sin(a1) * 185);
+      ship1Ref.current.position.set(Math.cos(a1) * 195, 76 + Math.sin(t * 0.4) * 5, ARENA_CENTER_Z + Math.sin(a1) * 195);
       ship1Ref.current.rotation.y = -a1;
     }
     if (ship2Ref.current) {
       const a2 = -t * 0.065 + 2.4;
-      ship2Ref.current.position.set(Math.cos(a2) * 215, 86 + Math.cos(t * 0.35) * 6, -10 + Math.sin(a2) * 215);
+      ship2Ref.current.position.set(Math.cos(a2) * 225, 92 + Math.cos(t * 0.35) * 6, ARENA_CENTER_Z + Math.sin(a2) * 225);
       ship2Ref.current.rotation.y = -a2 + Math.PI;
     }
 
@@ -340,7 +337,7 @@ export const SpaceBackdrop = () => {
     for (let i = 0; i < COMET_COUNT; i++) {
       const st = cometStates.current[i];
       const mesh = cometRefs.current[i];
-      const mat = cometMaterials[i];
+      const mat = cometMatRefs.current[i];
       if (!mesh || !mat) continue;
 
       if (st.cooldown > 0) {
@@ -375,18 +372,19 @@ export const SpaceBackdrop = () => {
       mesh.visible = true;
       mat.opacity = fade * 0.85;
     }
-
-    for (const ribbon of auroraRibbons) {
-      ribbon.mat.uniforms.uTime.value = t;
-    }
   });
 
   return (
     <group>
-      {/* Procedural GLSL Cosmic Nebula Sky Sphere (Only when enabled in graphics settings) */}
-      {complexShaders && <mesh geometry={nebula.geo} material={nebula.mat} />}
+      {/* Procedural GLSL Cosmic Nebula Sky Sphere */}
+      {complexShaders && (
+        <mesh>
+          <sphereGeometry args={[380, 32, 24]} />
+          <shaderMaterial ref={nebulaMatRef} args={[nebulaShaderArgs]} />
+        </mesh>
+      )}
 
-      {/* Distant Multi-Colored 2,600 Starfield */}
+      {/* Distant Multi-Colored Starfield */}
       <points ref={starRef} geometry={starGeo}>
         <pointsMaterial
           ref={starMatRef}
@@ -401,16 +399,28 @@ export const SpaceBackdrop = () => {
       </points>
 
       {/* 5 Animated Shooting Stars / Comets */}
-      {cometMaterials.map((mat, idx) => (
+      {COMET_COLORS.map((col, idx) => (
         <mesh
           key={`comet-${idx}`}
           ref={(el) => {
             cometRefs.current[idx] = el;
           }}
-          geometry={cometGeo}
-          material={mat}
           visible={false}
-        />
+        >
+          <cylinderGeometry args={[0.08, 0.6, 26, 8]} />
+          <meshBasicMaterial
+            ref={(el) => {
+              cometMatRefs.current[idx] = el;
+            }}
+            color={col}
+            transparent
+            opacity={0}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+            fog={false}
+          />
+        </mesh>
       ))}
 
       {/* Glowing Sun + Dual Additive Corona Halos */}
@@ -441,7 +451,6 @@ export const SpaceBackdrop = () => {
             fog={false}
           />
         </mesh>
-        {/* 3rd Wide Outer Solar Flare Halo */}
         <mesh>
           <sphereGeometry args={[58, 32, 32]} />
           <meshBasicMaterial
@@ -514,7 +523,7 @@ export const SpaceBackdrop = () => {
         </mesh>
       </group>
 
-      {/* Planet 3: Crimson Moon behind/beside capsule */}
+      {/* Planet 3: Crimson Moon */}
       <mesh ref={crimsonMoonRef} position={[-95, 105, 165]}>
         <sphereGeometry args={[11, 28, 28]} />
         <meshStandardMaterial
@@ -552,7 +561,7 @@ export const SpaceBackdrop = () => {
       </group>
 
       {/* Passing Starship 1 */}
-      <group ref={ship1Ref} position={[185, 68, -10]}>
+      <group ref={ship1Ref} position={[195, 76, ARENA_CENTER_Z]}>
         <mesh rotation={[Math.PI / 2, 0, 0]}>
           <coneGeometry args={[1.8, 11, 6]} />
           <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.28} fog={false} />
@@ -572,7 +581,7 @@ export const SpaceBackdrop = () => {
       </group>
 
       {/* Passing Starship 2 */}
-      <group ref={ship2Ref} position={[-215, 86, -10]}>
+      <group ref={ship2Ref} position={[-225, 92, ARENA_CENTER_Z]}>
         <mesh>
           <boxGeometry args={[3.4, 2.2, 14]} />
           <meshStandardMaterial color="#475569" metalness={0.75} roughness={0.32} fog={false} />
@@ -593,14 +602,8 @@ export const SpaceBackdrop = () => {
 
       {/* 3 Animated Aurora Borealis Ribbons */}
       {complexShaders &&
-        auroraRibbons.map((ribbon, idx) => (
-          <mesh
-            key={idx}
-            geometry={ribbon.geo}
-            material={ribbon.mat}
-            position={[0, ribbon.y, -10]}
-            rotation={[0, 0, ribbon.rotZ]}
-          />
+        AURORA_CONFIGS.map((cfg, idx) => (
+          <AuroraRibbon key={idx} cfg={cfg} skyTintB={theme.skyTintB} skyTintC={theme.skyTintC} />
         ))}
     </group>
   );
