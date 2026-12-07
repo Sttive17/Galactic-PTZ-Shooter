@@ -95,6 +95,7 @@ export const GameEngine = () => {
   const mode = useGameStore((state) => state.mode);
   const isPaused = useGameStore((state) => state.isPaused);
   const isArmoryOpen = useGameStore((state) => state.isArmoryOpen);
+  const isSettingsOpen = useGameStore((state) => state.isSettingsOpen);
   const opticalMode = useGameStore((state) => state.opticalMode);
   const brightness = graphics.brightness ?? 1.0;
   const baseDpr = graphics.dpr || 1.0;
@@ -130,7 +131,7 @@ export const GameEngine = () => {
     >
       <Canvas
         style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}
-        frameloop={isArmoryOpen ? 'never' : 'always'}
+        frameloop={isArmoryOpen || isSettingsOpen ? 'never' : 'always'}
         dpr={baseDpr}
         shadows={graphics.shadows}
         camera={{ position: [0, 0, 0], fov: 60 }}
