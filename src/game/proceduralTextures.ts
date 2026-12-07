@@ -38,6 +38,8 @@ function finalizeTexture(
   if (isColorMap) {
     tex.colorSpace = THREE.SRGBColorSpace;
   }
+  tex.userData = tex.userData || {};
+  tex.userData.__sharedCache = true;
   tex.needsUpdate = true;
   return tex;
 }

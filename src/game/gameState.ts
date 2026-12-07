@@ -4,7 +4,6 @@ import { getRandomPowerChoices, POWERS_CATALOG } from './powers';
 import type { PowerId } from './powers';
 import { SceneState } from './sceneState';
 import { generateMapForLevel, generateRandomMap, getChapterForLevel } from './mapGenerator';
-import type { GeneratedMap, BiomeChapter } from './mapGenerator';
 import {
   loadSavedGraphicsConfig,
   saveGraphicsConfig,
@@ -12,7 +11,19 @@ import {
   GRAPHICS_PRESETS,
 } from './graphicsSettings';
 import type { GraphicsConfig, GraphicsPreset, HardwareInfo } from './graphicsSettings';
-import type { BossStyle, PTZOpticalMode, WeaponArchetype, CinematicState, BossIntroData, PilotStats } from '../types/game';
+import type {
+  ActiveBiomeEvent,
+  BiomeChapter,
+  BossIntroData,
+  BossStyle,
+  CinematicState,
+  GameMode,
+  GeneratedMap,
+  PilotStats,
+  PTZOpticalMode,
+  RoundState,
+  WeaponArchetype,
+} from '../types/game';
 import { audioSystem, playSound } from './AudioSystem';
 import { triggerHaptic } from './haptics';
 import {
@@ -28,16 +39,100 @@ import type { ArmoryState, TacticalDoctrineId, WeaponSkinId } from './armory';
 import { unlockAchievement } from './achievements';
 import { speakTacticalCue } from './tacticalVoice';
 import { loadPilotStats, recordStatUpdate } from './pilotStats';
+import {
+  DEFAULT_CHALLENGE_PROGRESS,
+  evaluateChallenges,
+} from './challenges';
+import type { ChallengeMetric, ChallengeProgressMap } from './challenges';
 
-const initialMap = generateRandomMap();
+export type { GameMode, RoundState };
+
+export const MAX_LEVELS = 50;
+
+const CAMPAIGN_STORAGE_KEY = 'galactic_ptz_campaign_v1';
+
+interface CampaignStorageData {
+  highestRound: number;
+  levelStats: Record<number, LevelStat>;
+  nanites: number;
+  completedChallenges: string[];
+  challengeProgress: ChallengeProgressMap;
+}
+
+function loadCampaignProgress(): CampaignStorageData {
+  const defaults: CampaignStorageData = {
+    highestRound: 1,
+    levelStats: {},
+    nanites: 0,
+    completedChallenges: [],
+    challengeProgress: { ...DEFAULT_CHALLENGE_PROGRESS },
+  };
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return defaults;
+    const raw = window.localStorage.getItem(CAMPAIGN_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<CampaignStorageData>;
+    if (!parsed || typeof parsed !== 'object') return defaults;
+
+    const highestRound =
+      typeof parsed.highestRound === 'number' && Number.isFinite(parsed.highestRound)
+        ? Math.max(1, Math.min(MAX_LEVELS, Math.floor(parsed.highestRound)))
+        : 1;
+    const nanites =
+      typeof parsed.nanites === 'number' && Number.isFinite(parsed.nanites)
+        ? Math.max(0, Math.floor(parsed.nanites))
+        : 0;
+    const levelStats: Record<number, LevelStat> = {};
+    if (parsed.levelStats && typeof parsed.levelStats === 'object') {
+      for (const [k, v] of Object.entries(parsed.levelStats)) {
+        const lvl = Number(k);
+        if (!Number.isInteger(lvl) || lvl < 1 || lvl > MAX_LEVELS || !v || typeof v !== 'object') continue;
+        const stat = v as Partial<LevelStat>;
+        if (typeof stat.score === 'number' && Number.isFinite(stat.score)) {
+          levelStats[lvl] = {
+            score: Math.max(0, stat.score),
+            targetsDestroyed: Math.max(0, Number(stat.targetsDestroyed) || 0),
+            totalTargets: Math.max(0, Number(stat.totalTargets) || 0),
+          };
+        }
+      }
+    }
+    const completedChallenges = Array.isArray(parsed.completedChallenges)
+      ? [...new Set(parsed.completedChallenges.filter((id): id is string => typeof id === 'string'))]
+      : [];
+    const cp = parsed.challengeProgress;
+    const challengeProgress: ChallengeProgressMap = {
+      kills: Math.max(0, Number(cp?.kills) || 0),
+      crits: Math.max(0, Number(cp?.crits) || 0),
+      secrets: Math.max(0, Number(cp?.secrets) || 0),
+      relays: Math.max(0, Number(cp?.relays) || 0),
+      bosses: Math.max(0, Number(cp?.bosses) || 0),
+      combo: Math.max(1, Number(cp?.combo) || 1),
+    };
+
+    return { highestRound, levelStats, nanites, completedChallenges, challengeProgress };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveCampaignProgress(data: CampaignStorageData): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota or security restrictions
+  }
+}
+
+const initialMap: GeneratedMap = generateRandomMap();
 const initialArmory = loadArmoryState();
 const initialVitals = getArmoryVitalStats(initialArmory);
 SceneState.colliders = initialMap.obstacles;
+SceneState.interactiveNodes = initialMap.interactiveNodes ?? [];
+SceneState.secretZones = initialMap.secretZones ?? [];
 
-export type GameMode = 'MENU' | 'TRAINING' | 'CHALLENGE' | 'GAMEOVER' | 'LEVEL_MAP';
-export type RoundState = 'PLAYING' | 'PORTAL_ACTIVE' | 'WARP_CINEMATIC' | 'POWER_SELECT' | 'TRANSITION';
-
-export const MAX_LEVELS = 50;
+const initialCampaign = loadCampaignProgress();
 
 export const isChapterBossLevel = (round: number) =>
   round === 10 || round === 20 || round === 30 || round === 40;
@@ -91,6 +186,8 @@ export interface BossInfo {
   generatorsRemaining?: number;
   tier?: number;
   style?: BossStyle;
+  phase?: 1 | 2 | 3;
+  vulnerable?: boolean;
 }
 
 export interface WaveBannerInfo {
@@ -200,8 +297,6 @@ function savePreferences(prefs: UserPreferences): void {
 }
 
 const initialPreferences = loadSavedPreferences();
-audioSystem.setVolume(initialPreferences.masterVolume);
-audioSystem.setMuted(initialPreferences.muted);
 
 export interface LevelStat {
   score: number;
@@ -255,6 +350,11 @@ export interface GameState {
   overdriveCooldown: number;
   maxOverdriveCooldown: number;
   pilotStats: PilotStats;
+  isCampaignVictory: boolean;
+  activeBiomeEvent: ActiveBiomeEvent | null;
+  discoveredSecrets: string[];
+  completedChallenges: string[];
+  challengeProgress: ChallengeProgressMap;
   
   // Actions
   triggerEmpPulse: () => boolean;
@@ -268,6 +368,7 @@ export interface GameState {
   finishBossIntro: () => void;
   triggerBossVictory: () => void;
   finishBossVictory: () => void;
+  triggerCampaignVictory: () => void;
   startDeploymentCinematic: () => void;
   finishDeploymentCinematic: () => void;
   addNanites: (amount: number) => void;
@@ -287,6 +388,11 @@ export interface GameState {
   finishPortalCinematic: () => void;
   damagePlayer: (amount: number) => void;
   regenShield: (amount: number) => void;
+  grantShieldPickup: (amount: number) => void;
+  setActiveBiomeEvent: (event: ActiveBiomeEvent | null) => void;
+  recordSecretDiscovery: (secretId: string, rewardNanites?: number) => void;
+  recordRelayActivation: (relayId?: string) => void;
+  updateChallengeProgress: (metric: ChallengeMetric, value: number, op?: 'add' | 'max') => void;
   setBossInfo: (info: BossInfo | null) => void;
   togglePause: () => void;
   setSettingsOpen: (open: boolean) => void;
@@ -329,9 +435,9 @@ export const useGameStore = create<GameState>((set) => ({
   hits: 0,
   timeRemaining: GAME_CONFIG.challengeDuration,
   currentRound: 1,
-  highestRound: 1,
+  highestRound: initialCampaign.highestRound,
   targetsDestroyed: 0,
-  levelStats: {},
+  levelStats: initialCampaign.levelStats,
   ptz: { pan: 0, tilt: 0, zoom: 1 },
   currentTarget: null,
   cameraShake: 0,
@@ -347,7 +453,7 @@ export const useGameStore = create<GameState>((set) => ({
   waveBanner: null,
   portalTransition: null,
   opticalMode: 'NORMAL',
-  nanites: 0,
+  nanites: initialCampaign.nanites,
   dashCooldown: 0,
   selectedWeapon: 'PLASMA_RIFLE',
   armory: initialArmory,
@@ -361,6 +467,11 @@ export const useGameStore = create<GameState>((set) => ({
   overdriveCooldown: 0,
   maxOverdriveCooldown: 25,
   pilotStats: loadPilotStats(),
+  isCampaignVictory: false,
+  activeBiomeEvent: null,
+  discoveredSecrets: [],
+  completedChallenges: initialCampaign.completedChallenges,
+  challengeProgress: initialCampaign.challengeProgress,
 
   triggerEmpPulse: () => {
     const state = useGameStore.getState();
@@ -413,8 +524,50 @@ export const useGameStore = create<GameState>((set) => ({
     speakTacticalCue('titan_neutralized');
     const updatedStats = recordStatUpdate((s) => ({ ...s, bossesDefeated: s.bossesDefeated + 1 }));
     set({ cinematicState: 'BOSS_VICTORY', pilotStats: updatedStats });
+    useGameStore.getState().updateChallengeProgress('bosses', 1, 'add');
   },
   finishBossVictory: () => set({ cinematicState: 'NONE' }),
+  triggerCampaignVictory: () => set((state) => {
+    SceneState.resetAllies();
+    audioSystem.stopCombatLoopSfx();
+    const totalTargets = getRoundTotalTargets(state.mode, state.currentRound);
+    const newStats = { ...state.levelStats };
+    const existing = newStats[state.currentRound];
+    if (!existing || state.score > existing.score) {
+      newStats[state.currentRound] = {
+        score: state.score,
+        targetsDestroyed: state.targetsDestroyed,
+        totalTargets,
+      };
+    }
+    const updatedStats = recordStatUpdate((s) => ({
+      ...s,
+      missionsCompleted: s.missionsCompleted + 1,
+      highScore: Math.max(s.highScore, state.score),
+    }));
+    const nextHighest = Math.max(state.highestRound, MAX_LEVELS);
+    saveCampaignProgress({
+      highestRound: nextHighest,
+      levelStats: newStats,
+      nanites: state.nanites,
+      completedChallenges: state.completedChallenges,
+      challengeProgress: state.challengeProgress,
+    });
+    return {
+      mode: 'VICTORY',
+      isCampaignVictory: true,
+      isPaused: false,
+      roundState: 'PLAYING',
+      cinematicState: 'NONE',
+      activeBossIntro: null,
+      bossInfo: null,
+      waveBanner: null,
+      portalTransition: null,
+      highestRound: nextHighest,
+      levelStats: newStats,
+      pilotStats: updatedStats,
+    };
+  }),
   startDeploymentCinematic: () => {
     playSound('zoom');
     triggerHaptic('dash');
@@ -448,11 +601,19 @@ export const useGameStore = create<GameState>((set) => ({
     };
     saveArmoryState(newArmory);
     const vitals = getArmoryVitalStats(newArmory);
+    const nextNanites = state.nanites - nextTier.cost;
     set({
-      nanites: state.nanites - nextTier.cost,
+      nanites: nextNanites,
       armory: newArmory,
       maxPlayerShield: vitals.shield,
       maxPlayerHealth: vitals.health,
+    });
+    saveCampaignProgress({
+      highestRound: state.highestRound,
+      levelStats: state.levelStats,
+      nanites: nextNanites,
+      completedChallenges: state.completedChallenges,
+      challengeProgress: state.challengeProgress,
     });
     playSound('ui');
     triggerHaptic('crit');
@@ -469,7 +630,15 @@ export const useGameStore = create<GameState>((set) => ({
       unlockedDoctrines: [...state.armory.unlockedDoctrines, id],
     };
     saveArmoryState(newArmory);
-    set({ nanites: state.nanites - node.cost, armory: newArmory });
+    const nextNanites = state.nanites - node.cost;
+    set({ nanites: nextNanites, armory: newArmory });
+    saveCampaignProgress({
+      highestRound: state.highestRound,
+      levelStats: state.levelStats,
+      nanites: nextNanites,
+      completedChallenges: state.completedChallenges,
+      challengeProgress: state.challengeProgress,
+    });
     playSound('powerup');
     triggerHaptic('crit');
     return true;
@@ -487,9 +656,17 @@ export const useGameStore = create<GameState>((set) => ({
         activeSkin: skinId,
       };
       saveArmoryState(newArmory);
+      const nextNanites = state.nanites - skin.cost;
       set({
-        nanites: state.nanites - skin.cost,
+        nanites: nextNanites,
         armory: newArmory,
+      });
+      saveCampaignProgress({
+        highestRound: state.highestRound,
+        levelStats: state.levelStats,
+        nanites: nextNanites,
+        completedChallenges: state.completedChallenges,
+        challengeProgress: state.challengeProgress,
       });
       playSound('ui');
       triggerHaptic('crit');
@@ -525,18 +702,26 @@ export const useGameStore = create<GameState>((set) => ({
       ...s,
       nanitesCollected: s.nanitesCollected + validAmount,
     }));
+    saveCampaignProgress({
+      highestRound: state.highestRound,
+      levelStats: state.levelStats,
+      nanites: newCount,
+      completedChallenges: state.completedChallenges,
+      challengeProgress: state.challengeProgress,
+    });
     return { nanites: newCount, pilotStats: updatedStats };
   }),
   setDashCooldown: (dashCooldown) => set({ dashCooldown }),
 
   setMode: (mode) => {
-    if (mode === 'MENU' || mode === 'LEVEL_MAP') {
+    if (mode === 'MENU' || mode === 'LEVEL_MAP' || mode === 'VICTORY' || mode === 'GAMEOVER') {
       SceneState.resetAllies();
+      audioSystem.stopCombatLoopSfx();
     }
     set((state) => ({
       mode,
       isSettingsOpen: false,
-      ...(mode === 'MENU' || mode === 'LEVEL_MAP'
+      ...(mode === 'MENU' || mode === 'LEVEL_MAP' || mode === 'VICTORY'
         ? { isPaused: false, bossInfo: null, waveBanner: null, portalTransition: null, roundState: 'PLAYING' as RoundState }
         : { roundState: state.roundState }),
     }));
@@ -567,6 +752,7 @@ export const useGameStore = create<GameState>((set) => ({
     const now = performance.now();
     if (newHealth <= 0) {
       SceneState.resetAllies();
+      audioSystem.stopCombatLoopSfx();
       const totalTargets = getRoundTotalTargets(state.mode, state.currentRound);
       const newStats = { ...state.levelStats };
       const existing = newStats[state.currentRound];
@@ -577,6 +763,13 @@ export const useGameStore = create<GameState>((set) => ({
           totalTargets,
         };
       }
+      saveCampaignProgress({
+        highestRound: state.highestRound,
+        levelStats: newStats,
+        nanites: state.nanites,
+        completedChallenges: state.completedChallenges,
+        challengeProgress: state.challengeProgress,
+      });
       return {
         playerShield: 0,
         playerHealth: 0,
@@ -602,6 +795,89 @@ export const useGameStore = create<GameState>((set) => ({
     }
     return {
       playerShield: Math.min(state.maxPlayerShield, state.playerShield + amount),
+    };
+  }),
+
+  grantShieldPickup: (amount) => set((state) => {
+    if (
+      state.isPaused ||
+      (state.mode !== 'CHALLENGE' && state.mode !== 'TRAINING') ||
+      (state.roundState !== 'PLAYING' && state.roundState !== 'PORTAL_ACTIVE')
+    ) {
+      return state;
+    }
+    playSound('shield_pickup');
+    const validAmount = Math.max(0, amount);
+    return {
+      playerShield: Math.min(state.maxPlayerShield, state.playerShield + validAmount),
+    };
+  }),
+
+  setActiveBiomeEvent: (activeBiomeEvent) => set({ activeBiomeEvent }),
+
+  recordSecretDiscovery: (secretId, rewardNanites = 25) => {
+    const state = useGameStore.getState();
+    if (state.discoveredSecrets.includes(secretId)) return;
+    playSound('secret_discovered');
+    useGameStore.setState((prev) => ({
+      discoveredSecrets: prev.discoveredSecrets.includes(secretId)
+        ? prev.discoveredSecrets
+        : [...prev.discoveredSecrets, secretId],
+    }));
+    if (rewardNanites > 0) {
+      useGameStore.getState().addNanites(rewardNanites);
+    }
+    useGameStore.getState().updateChallengeProgress('secrets', 1, 'add');
+  },
+
+  recordRelayActivation: (_relayId) => {
+    playSound('relay_activated');
+    useGameStore.getState().updateChallengeProgress('relays', 1, 'add');
+  },
+
+  updateChallengeProgress: (metric, value, op = 'add') => set((state) => {
+    const prevVal = state.challengeProgress[metric] ?? 0;
+    const nextVal = op === 'max' ? Math.max(prevVal, value) : prevVal + value;
+    const nextProgress: ChallengeProgressMap = {
+      ...state.challengeProgress,
+      [metric]: nextVal,
+    };
+    const { newlyCompleted, rewardNanites } = evaluateChallenges(nextProgress, state.completedChallenges);
+    let nextCompleted = state.completedChallenges;
+    let nextNanites = state.nanites;
+    let updatedStats = state.pilotStats;
+
+    if (newlyCompleted.length > 0) {
+      nextCompleted = [...state.completedChallenges, ...newlyCompleted.map((c) => c.id)];
+      if (rewardNanites > 0) {
+        const bonus = Math.ceil(rewardNanites * getDoctrineModifiers(state.armory).naniteMultiplier);
+        nextNanites += bonus;
+        updatedStats = recordStatUpdate((s) => ({
+          ...s,
+          nanitesCollected: s.nanitesCollected + bonus,
+        }));
+      }
+      playSound('powerup');
+      if (typeof window !== 'undefined') {
+        for (const ch of newlyCompleted) {
+          window.dispatchEvent(new CustomEvent('challenge-completed', { detail: ch }));
+        }
+      }
+    }
+
+    saveCampaignProgress({
+      highestRound: state.highestRound,
+      levelStats: state.levelStats,
+      nanites: nextNanites,
+      completedChallenges: nextCompleted,
+      challengeProgress: nextProgress,
+    });
+
+    return {
+      challengeProgress: nextProgress,
+      completedChallenges: nextCompleted,
+      nanites: nextNanites,
+      pilotStats: updatedStats,
     };
   }),
 
@@ -661,9 +937,17 @@ export const useGameStore = create<GameState>((set) => ({
       };
     }
     const nextLevel = Math.min(MAX_LEVELS, state.currentRound + 1);
+    const nextHighest = Math.max(state.highestRound, nextLevel);
+    saveCampaignProgress({
+      highestRound: nextHighest,
+      levelStats: newStats,
+      nanites: state.nanites,
+      completedChallenges: state.completedChallenges,
+      challengeProgress: state.challengeProgress,
+    });
     return {
       roundState: 'PORTAL_ACTIVE',
-      highestRound: Math.max(state.highestRound, nextLevel),
+      highestRound: nextHighest,
       bossInfo: null,
       levelStats: newStats,
       portalTransition: {
@@ -681,17 +965,29 @@ export const useGameStore = create<GameState>((set) => ({
 
   commitPortalArrival: () => set((state) => {
     const nextLevel = state.portalTransition?.nextLevel ?? Math.min(MAX_LEVELS, state.currentRound + 1);
-    const newMap = generateMapForLevel(nextLevel);
+    const newMap: GeneratedMap = generateMapForLevel(nextLevel);
     SceneState.colliders = newMap.obstacles;
+    SceneState.interactiveNodes = newMap.interactiveNodes ?? [];
+    SceneState.secretZones = newMap.secretZones ?? [];
     SceneState.resetPlayerPosition();
     SceneState.resetAllies();
     const timePowerBonus = (state.activePowers.TIME_SURGE || 0) * 10;
     const bonusTime = 35 + nextLevel * 2 + timePowerBonus;
+    const nextHighest = Math.max(state.highestRound, nextLevel);
+    saveCampaignProgress({
+      highestRound: nextHighest,
+      levelStats: state.levelStats,
+      nanites: state.nanites,
+      completedChallenges: state.completedChallenges,
+      challengeProgress: state.challengeProgress,
+    });
     return {
       currentRound: nextLevel,
-      highestRound: Math.max(state.highestRound, nextLevel),
+      highestRound: nextHighest,
       targetsDestroyed: 0,
       currentMap: newMap,
+      activeBiomeEvent: null,
+      discoveredSecrets: [],
       timeRemaining: Math.min(240, state.timeRemaining + bonusTime),
       playerShield: state.maxPlayerShield,
       playerHealth: Math.min(state.maxPlayerHealth, state.playerHealth + 45),
@@ -712,8 +1008,10 @@ export const useGameStore = create<GameState>((set) => ({
   advanceTrainingWave: () => set((state) => {
     if (state.mode !== 'TRAINING') return state;
     const nextWave = state.currentRound + 1;
-    const newMap = generateMapForLevel(nextWave, true);
+    const newMap: GeneratedMap = generateMapForLevel(nextWave, true);
     SceneState.colliders = newMap.obstacles;
+    SceneState.interactiveNodes = newMap.interactiveNodes ?? [];
+    SceneState.secretZones = newMap.secretZones ?? [];
     SceneState.ammo = SceneState.maxAmmo;
     SceneState.isReloading = false;
     SceneState.reloadProgress = 0;
@@ -727,6 +1025,8 @@ export const useGameStore = create<GameState>((set) => ({
       roundState: choices.length > 0 ? 'POWER_SELECT' : 'PLAYING',
       powerChoices: choices,
       currentMap: newMap,
+      activeBiomeEvent: null,
+      discoveredSecrets: [],
       bossInfo: null,
       playerShield: state.maxPlayerShield,
       playerHealth: Math.min(state.maxPlayerHealth, state.playerHealth + 35),
@@ -759,6 +1059,12 @@ export const useGameStore = create<GameState>((set) => ({
     if (partial.masterVolume !== undefined) {
       audioSystem.setVolume(nextPrefs.masterVolume);
     }
+    if (partial.musicVolume !== undefined) {
+      audioSystem.setMusicVolume(nextPrefs.musicVolume);
+    }
+    if (partial.sfxVolume !== undefined) {
+      audioSystem.setSfxVolume(nextPrefs.sfxVolume);
+    }
     if (partial.muted !== undefined) {
       audioSystem.setMuted(nextPrefs.muted);
     }
@@ -774,6 +1080,8 @@ export const useGameStore = create<GameState>((set) => ({
     const nextPrefs = sanitizePreferences({ ...state.preferences, ...volumes }, state.preferences);
     savePreferences(nextPrefs);
     audioSystem.setVolume(nextPrefs.masterVolume);
+    audioSystem.setMusicVolume(nextPrefs.musicVolume);
+    audioSystem.setSfxVolume(nextPrefs.sfxVolume);
     return { preferences: nextPrefs };
   }),
 
@@ -864,6 +1172,33 @@ export const useGameStore = create<GameState>((set) => ({
       highestCombo: Math.max(s.highestCombo, newCombo),
       totalDamageDealt: s.totalDamageDealt + addedScore,
     }));
+    const nextProgress: ChallengeProgressMap = {
+      ...state.challengeProgress,
+      kills: state.challengeProgress.kills + 1,
+      combo: Math.max(state.challengeProgress.combo, newCombo),
+    };
+    const { newlyCompleted, rewardNanites } = evaluateChallenges(nextProgress, state.completedChallenges);
+    let nextCompleted = state.completedChallenges;
+    let nextNanites = state.nanites;
+    if (newlyCompleted.length > 0) {
+      nextCompleted = [...state.completedChallenges, ...newlyCompleted.map((c) => c.id)];
+      if (rewardNanites > 0) {
+        nextNanites += Math.ceil(rewardNanites * getDoctrineModifiers(state.armory).naniteMultiplier);
+      }
+      playSound('powerup');
+      if (typeof window !== 'undefined') {
+        for (const ch of newlyCompleted) {
+          window.dispatchEvent(new CustomEvent('challenge-completed', { detail: ch }));
+        }
+      }
+      saveCampaignProgress({
+        highestRound: state.highestRound,
+        levelStats: state.levelStats,
+        nanites: nextNanites,
+        completedChallenges: nextCompleted,
+        challengeProgress: nextProgress,
+      });
+    }
     return {
       hits: state.hits + 1,
       score: state.score + addedScore,
@@ -872,6 +1207,9 @@ export const useGameStore = create<GameState>((set) => ({
       playerShield: nextShield,
       playerHealth: nextHealth,
       pilotStats: updatedStats,
+      challengeProgress: nextProgress,
+      completedChallenges: nextCompleted,
+      nanites: nextNanites,
     };
   }),
 
@@ -893,6 +1231,7 @@ export const useGameStore = create<GameState>((set) => ({
       const newTime = state.timeRemaining - delta;
       if (newTime <= 0) {
         SceneState.resetAllies();
+        audioSystem.stopCombatLoopSfx();
         // Save stats on gameover only if it beats previous or if no previous record
         const totalTargets = getRoundTotalTargets(state.mode, state.currentRound);
         const newStats = { ...state.levelStats };
@@ -904,6 +1243,13 @@ export const useGameStore = create<GameState>((set) => ({
              totalTargets
           };
         }
+        saveCampaignProgress({
+          highestRound: state.highestRound,
+          levelStats: newStats,
+          nanites: state.nanites,
+          completedChallenges: state.completedChallenges,
+          challengeProgress: state.challengeProgress,
+        });
         return { ...abilityUpdates, timeRemaining: 0, mode: 'GAMEOVER', bossInfo: null, levelStats: newStats };
       }
       return { ...abilityUpdates, timeRemaining: newTime };
@@ -912,14 +1258,19 @@ export const useGameStore = create<GameState>((set) => ({
   }),
 
   resetGame: (mode) => {
-    const newMap = mode === 'MENU' ? generateRandomMap() : generateMapForLevel(1, mode === 'TRAINING');
+    const newMap: GeneratedMap = mode === 'MENU' ? generateRandomMap() : generateMapForLevel(1, mode === 'TRAINING');
     SceneState.colliders = newMap.obstacles;
+    SceneState.interactiveNodes = newMap.interactiveNodes ?? [];
+    SceneState.secretZones = newMap.secretZones ?? [];
     SceneState.maxAmmo = 50;
     SceneState.ammo = 50;
     SceneState.isReloading = false;
     SceneState.reloadProgress = 0;
     SceneState.resetPlayerPosition();
     SceneState.resetAllies();
+    if (mode === 'MENU' || mode === 'LEVEL_MAP' || mode === 'GAMEOVER' || mode === 'VICTORY') {
+      audioSystem.stopCombatLoopSfx();
+    }
     const isPlayingMode = mode === 'CHALLENGE' || mode === 'TRAINING';
     const vitals = getArmoryVitalStats(useGameStore.getState().armory);
     set({
@@ -928,6 +1279,16 @@ export const useGameStore = create<GameState>((set) => ({
       roundState: isPlayingMode ? 'POWER_SELECT' : 'PLAYING',
       isPaused: false,
       isSettingsOpen: false,
+      isCampaignVictory: false,
+      activeBiomeEvent: null,
+      discoveredSecrets: [],
+      cinematicState: 'NONE',
+      activeBossIntro: null,
+      selectedWeapon: 'PLASMA_RIFLE',
+      empCooldown: 0,
+      overdriveActive: false,
+      overdriveDuration: 0,
+      overdriveCooldown: 0,
       score: 0,
       combo: 1,
       shots: 0,
@@ -962,8 +1323,48 @@ export const useGameStore = create<GameState>((set) => ({
           totalTargets
         };
     }
-    
-    const updatedStats = recordStatUpdate((s) => ({ ...s, missionsCompleted: s.missionsCompleted + 1 }));
+
+    const updatedStats = recordStatUpdate((s) => ({
+      ...s,
+      missionsCompleted: s.missionsCompleted + 1,
+      highScore: Math.max(s.highScore, state.score),
+    }));
+
+    if (state.mode === 'CHALLENGE' && state.currentRound >= MAX_LEVELS) {
+      SceneState.resetAllies();
+      audioSystem.stopCombatLoopSfx();
+      const nextHighest = Math.max(state.highestRound, MAX_LEVELS);
+      saveCampaignProgress({
+        highestRound: nextHighest,
+        levelStats: newStats,
+        nanites: state.nanites,
+        completedChallenges: state.completedChallenges,
+        challengeProgress: state.challengeProgress,
+      });
+      return {
+        mode: 'VICTORY',
+        isCampaignVictory: true,
+        isPaused: false,
+        roundState: 'PLAYING',
+        cinematicState: 'NONE',
+        activeBossIntro: null,
+        bossInfo: null,
+        waveBanner: null,
+        portalTransition: null,
+        highestRound: nextHighest,
+        levelStats: newStats,
+        pilotStats: updatedStats,
+      };
+    }
+
+    saveCampaignProgress({
+      highestRound: state.highestRound,
+      levelStats: newStats,
+      nanites: state.nanites,
+      completedChallenges: state.completedChallenges,
+      challengeProgress: state.challengeProgress,
+    });
+
     return {
        roundState: 'TRANSITION',
        bossInfo: null,
@@ -977,19 +1378,33 @@ export const useGameStore = create<GameState>((set) => ({
     const nextR = isTraining ? state.currentRound + 1 : Math.min(MAX_LEVELS, state.currentRound + 1);
     const timePowerBonus = (state.activePowers.TIME_SURGE || 0) * 10;
     const bonusTime = 30 + nextR * 2 + timePowerBonus;
-    const newMap = generateMapForLevel(nextR, isTraining);
+    const newMap: GeneratedMap = generateMapForLevel(nextR, isTraining);
     SceneState.colliders = newMap.obstacles;
+    SceneState.interactiveNodes = newMap.interactiveNodes ?? [];
+    SceneState.secretZones = newMap.secretZones ?? [];
     SceneState.resetPlayerPosition();
     SceneState.resetAllies();
     const choices = getRandomPowerChoices(3, state.activePowers);
+    const nextHighest = isTraining ? state.highestRound : Math.max(state.highestRound, nextR);
+    if (!isTraining) {
+      saveCampaignProgress({
+        highestRound: nextHighest,
+        levelStats: state.levelStats,
+        nanites: state.nanites,
+        completedChallenges: state.completedChallenges,
+        challengeProgress: state.challengeProgress,
+      });
+    }
     return {
       currentRound: nextR,
-      highestRound: isTraining ? state.highestRound : Math.max(state.highestRound, nextR),
+      highestRound: nextHighest,
       roundState: choices.length > 0 ? 'POWER_SELECT' : 'PLAYING',
       powerChoices: choices,
       targetsDestroyed: 0,
       timeRemaining: isTraining ? state.timeRemaining : Math.min(240, state.timeRemaining + bonusTime),
       currentMap: newMap,
+      activeBiomeEvent: null,
+      discoveredSecrets: [],
       playerShield: state.maxPlayerShield,
       playerHealth: Math.min(state.maxPlayerHealth, state.playerHealth + 35),
       bossInfo: null,
@@ -997,8 +1412,10 @@ export const useGameStore = create<GameState>((set) => ({
   }),
   
   startRound: (roundNumber: number) => {
-    const newMap = generateMapForLevel(roundNumber);
+    const newMap: GeneratedMap = generateMapForLevel(roundNumber);
     SceneState.colliders = newMap.obstacles;
+    SceneState.interactiveNodes = newMap.interactiveNodes ?? [];
+    SceneState.secretZones = newMap.secretZones ?? [];
     SceneState.maxAmmo = 50;
     SceneState.ammo = 50;
     SceneState.isReloading = false;
@@ -1012,6 +1429,16 @@ export const useGameStore = create<GameState>((set) => ({
       roundState: 'POWER_SELECT',
       isPaused: false,
       isSettingsOpen: false,
+      isCampaignVictory: false,
+      activeBiomeEvent: null,
+      discoveredSecrets: [],
+      cinematicState: 'NONE',
+      activeBossIntro: null,
+      selectedWeapon: 'PLASMA_RIFLE',
+      empCooldown: 0,
+      overdriveActive: false,
+      overdriveDuration: 0,
+      overdriveCooldown: 0,
       score: 0,
       combo: 1,
       shots: 0,

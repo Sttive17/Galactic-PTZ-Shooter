@@ -16,7 +16,6 @@ export const MODEL_PATHS = {
   BOSS_VORTEX: 'models/enemies/boss_vortex.glb',
   BOSS_TITAN: 'models/enemies/boss_titan.glb',
   BOSS_RACER: 'models/enemies/boss_racer.glb',
-  BOSS_MINER: 'models/enemies/boss_miner.glb',
   TURRET_HEAVY: 'models/enemies/turret_heavy.glb',
 
   // Standard Environment Props
@@ -126,8 +125,24 @@ export async function loadModel(key: ModelKey): Promise<THREE.Group> {
             hasArmature = true;
           }
           if ((child as THREE.Mesh).isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
+            const mesh = child as THREE.Mesh;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            if (mesh.geometry) {
+              mesh.geometry.userData.__sharedCache = true;
+            }
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            for (const mat of mats) {
+              if (!mat) continue;
+              mat.userData.__sharedCache = true;
+              for (const val of Object.values(mat as unknown as Record<string, unknown>)) {
+                if (val && typeof val === 'object' && (val as THREE.Texture).isTexture) {
+                  const tex = val as THREE.Texture;
+                  tex.userData = tex.userData || {};
+                  tex.userData.__sharedCache = true;
+                }
+              }
+            }
           }
         });
 

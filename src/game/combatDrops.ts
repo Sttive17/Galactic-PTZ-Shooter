@@ -1,6 +1,25 @@
 import * as THREE from 'three';
 import { SceneState } from './sceneState';
-import type { CombatDropKind } from '../types/game';
+import type { CombatDrop, CombatDropKind } from '../types/game';
+
+export interface CombatDropStoreActions {
+  grantShieldPickup: (amount: number) => void;
+  addNanites: (amount: number) => void;
+  registerHit: (points: number) => void;
+}
+
+export const applyCombatDrop = (drop: CombatDrop, store: CombatDropStoreActions): void => {
+  if (drop.kind === 'SHIELD') {
+    store.grantShieldPickup(drop.value);
+  } else if (drop.kind === 'AMMO') {
+    SceneState.ammo = SceneState.maxAmmo;
+    SceneState.isReloading = false;
+    SceneState.reloadProgress = 0;
+  } else if (drop.kind === 'NANITE') {
+    store.addNanites(drop.value);
+    store.registerHit(150);
+  }
+};
 
 export const spawnCombatDrop = (pos: THREE.Vector3, forcedKind?: CombatDropKind) => {
   if (SceneState.drops.length >= 32) {

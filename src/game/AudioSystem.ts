@@ -1,7 +1,7 @@
 // Adaptive Multi-Bus Sci-Fi Audio Engine using Web Audio API + Local CC0 Tracks
 // See public/audio/ATTRIBUTION.md for full CC0 track credits and sources.
 
-import type { BiomeChapter } from './mapGenerator';
+import type { BiomeChapter, WeaponArchetype } from '../types/game';
 import { useGameStore } from './gameState';
 
 export type SoundMood = 'CALM' | 'COMBAT' | 'HIGH_TENSION' | 'CRITICAL';
@@ -12,6 +12,7 @@ export type AudioScreen =
   | 'SETTINGS_MENU'
   | 'GAMEPLAY'
   | 'PAUSED'
+  | 'VICTORY'
   | 'GAMEOVER';
 
 export type AudioSituation =
@@ -444,6 +445,9 @@ class SynthAudio {
   private motorGain: GainNode | null = null;
   private currentMotorVolume = 0;
 
+  // Track active one-shot / transient SFX nodes so abort/dispose leaves zero orphan audio
+  private activeTransientNodes = new Set<AudioScheduledSourceNode>();
+
   // Volume state (bootstrapped safely from localStorage; store sync attaches lazily)
   private muted: boolean;
   private volume: number;
@@ -508,6 +512,8 @@ class SynthAudio {
     let screen: AudioScreen = 'MAIN_MENU';
     if (state.isSettingsOpen) {
       screen = 'SETTINGS_MENU';
+    } else if (state.mode === 'VICTORY') {
+      screen = 'VICTORY';
     } else if (state.mode === 'LEVEL_MAP') {
       screen = 'LEVEL_MAP';
     } else if (state.mode === 'GAMEOVER') {
@@ -517,7 +523,9 @@ class SynthAudio {
     }
 
     let situation: AudioSituation = 'EXPLORE';
-    if (state.mode === 'GAMEOVER') {
+    if (state.mode === 'VICTORY') {
+      situation = 'VICTORY';
+    } else if (state.mode === 'GAMEOVER') {
       situation = 'GAMEOVER';
     } else if (state.roundState === 'POWER_SELECT') {
       situation = 'POWER_SELECT';
@@ -711,7 +719,31 @@ class SynthAudio {
           };
         }
 
+        const priorityFiles = [
+          'tension-alarm.ogg',
+          'boss-standard.ogg',
+          'space-ambient.ogg',
+          'menu-main.ogg',
+          'tense-combat.mp3',
+          'boss-omega.ogg',
+          'biome-earth.ogg',
+          'biome-lab.ogg',
+          'situation-victory.mp3',
+          'menu-settings.mp3',
+          'situation-power-select.mp3',
+          'biome-orbital.mp3',
+          'situation-gameover.mp3',
+          'biome-launch.ogg',
+        ];
         const uniqueUrls = Array.from(new Set(Object.values(TRACK_REGISTRY).map((s) => s.url)));
+        uniqueUrls.sort((a, b) => {
+          const aBase = a.split('/').pop() || '';
+          const bBase = b.split('/').pop() || '';
+          const aIdx = priorityFiles.indexOf(aBase);
+          const bIdx = priorityFiles.indexOf(bBase);
+          return (aIdx === -1 ? 999 : aIdx) - (bIdx === -1 ? 999 : bIdx);
+        });
+
         await Promise.allSettled(
           uniqueUrls.map(async (url) => {
             const buf = await this.fetchAndDecodeUrl(url);
@@ -747,6 +779,16 @@ class SynthAudio {
         ambienceGainScale: 1.0,
         musicGainScale: 1.0,
         synthAmbientTarget: 0.04,
+      };
+    }
+
+    if (snapshot.screen === 'VICTORY' || snapshot.situation === 'VICTORY') {
+      return {
+        ambienceKey: 'ambience_galactic',
+        musicKey: 'music_victory',
+        ambienceGainScale: 0.50,
+        musicGainScale: 1.0,
+        synthAmbientTarget: 0.02,
       };
     }
 
@@ -818,16 +860,6 @@ class SynthAudio {
         ambienceGainScale: 0.55,
         musicGainScale: 1.0,
         synthAmbientTarget: snapshot.chapter === 'EARTH_OPEN_FIELD' ? 0.0 : 0.03,
-      };
-    }
-
-    if (snapshot.situation === 'VICTORY') {
-      return {
-        ambienceKey: 'ambience_galactic',
-        musicKey: 'music_victory',
-        ambienceGainScale: 0.50,
-        musicGainScale: 1.0,
-        synthAmbientTarget: 0.02,
       };
     }
 
@@ -1141,7 +1173,7 @@ class SynthAudio {
 
   private triggerHeartbeatPulse(t: number, gainPeak: number) {
     if (!this.ctx || !this.sfxGain) return;
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(62, t);
@@ -1410,10 +1442,47 @@ class SynthAudio {
     return this.currentMotorVolume;
   }
 
+  private trackTransient<T extends AudioScheduledSourceNode>(node: T): T {
+    this.activeTransientNodes.add(node);
+    node.onended = () => {
+      this.activeTransientNodes.delete(node);
+      try {
+        node.disconnect();
+      } catch {
+        // Ignore already disconnected node
+      }
+    };
+    return node;
+  }
+
+  stopCombatLoopSfx() {
+    for (const node of Array.from(this.activeTransientNodes)) {
+      try {
+        node.stop();
+      } catch {
+        // Ignore already stopped source
+      }
+      try {
+        node.disconnect();
+      } catch {
+        // Ignore already disconnected node
+      }
+    }
+    this.activeTransientNodes.clear();
+    this.currentMotorVolume = 0;
+    if (this.motorGain && this.ctx) {
+      try {
+        this.motorGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+      } catch {
+        // Ignore context closed errors
+      }
+    }
+  }
+
   playZoom() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(420, t);
@@ -1427,9 +1496,13 @@ class SynthAudio {
   }
 
   playShoot() {
+    this.playShootPlasma();
+  }
+
+  playShootPlasma() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
 
     osc.type = 'sawtooth';
@@ -1446,11 +1519,128 @@ class SynthAudio {
     osc.stop(t + 0.15);
   }
 
+  playShootShotgun() {
+    if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+
+    const osc = this.trackTransient(this.ctx.createOscillator());
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(260, t);
+    osc.frequency.exponentialRampToValueAtTime(48, t + 0.22);
+    gain.gain.setValueAtTime(0.28, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.23);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.24);
+
+    if (this.noiseBuffer) {
+      const noise = this.trackTransient(this.ctx.createBufferSource());
+      noise.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1100, t);
+      filter.Q.value = 1.2;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.26, t);
+      nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.sfxGain);
+      noise.start(t);
+      noise.stop(t + 0.19);
+    }
+  }
+
+  playShootRailgun() {
+    if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+
+    const sub = this.trackTransient(this.ctx.createOscillator());
+    const subGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(190, t);
+    sub.frequency.exponentialRampToValueAtTime(38, t + 0.34);
+    subGain.gain.setValueAtTime(0.32, t);
+    subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    sub.connect(subGain);
+    subGain.connect(this.sfxGain);
+    sub.start(t);
+    sub.stop(t + 0.38);
+
+    const crack = this.trackTransient(this.ctx.createOscillator());
+    const crackGain = this.ctx.createGain();
+    crack.type = 'sawtooth';
+    crack.frequency.setValueAtTime(2400, t);
+    crack.frequency.exponentialRampToValueAtTime(320, t + 0.24);
+    crackGain.gain.setValueAtTime(0.18, t);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    crack.connect(crackGain);
+    crackGain.connect(this.sfxGain);
+    crack.start(t);
+    crack.stop(t + 0.26);
+  }
+
+  playShootCryo() {
+    if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+
+    const osc = this.trackTransient(this.ctx.createOscillator());
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1480, t);
+    osc.frequency.exponentialRampToValueAtTime(880, t + 0.12);
+    gain.gain.setValueAtTime(0.11, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.14);
+
+    if (this.noiseBuffer) {
+      const noise = this.trackTransient(this.ctx.createBufferSource());
+      noise.buffer = this.noiseBuffer;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(2800, t);
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.1, t);
+      nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      noise.connect(hp);
+      hp.connect(nGain);
+      nGain.connect(this.sfxGain);
+      noise.start(t);
+      noise.stop(t + 0.12);
+    }
+  }
+
+  playShootVariant(weapon: WeaponArchetype) {
+    switch (weapon) {
+      case 'SCATTER_SHOTGUN':
+        this.playShootShotgun();
+        break;
+      case 'HEAVY_RAILGUN':
+        this.playShootRailgun();
+        break;
+      case 'MICRO_MISSILES':
+        this.playMissileLaunch();
+        break;
+      case 'CRYO_BEAM':
+        this.playShootCryo();
+        break;
+      case 'PLASMA_RIFLE':
+      default:
+        this.playShootPlasma();
+        break;
+    }
+  }
+
   playHit() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
 
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(150, t);
@@ -1463,7 +1653,7 @@ class SynthAudio {
     osc.stop(t + 0.2);
 
     if (!this.noiseBuffer) return;
-    const noiseSource = this.ctx.createBufferSource();
+    const noiseSource = this.trackTransient(this.ctx.createBufferSource());
     noiseSource.buffer = this.noiseBuffer;
 
     const noiseFilter = this.ctx.createBiquadFilter();
@@ -1479,13 +1669,14 @@ class SynthAudio {
     noiseGain.connect(this.sfxGain);
 
     noiseSource.start(t);
+    noiseSource.stop(t + 0.12);
   }
 
   playDestroy() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
 
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
     osc.type = 'square';
     osc.frequency.setValueAtTime(120, t);
@@ -1503,7 +1694,7 @@ class SynthAudio {
   playAlarm() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
 
     osc.type = 'sine';
@@ -1528,7 +1719,7 @@ class SynthAudio {
 
     if (this.alarmBuffer) {
       const t = this.ctx.currentTime;
-      const src = this.ctx.createBufferSource();
+      const src = this.trackTransient(this.ctx.createBufferSource());
       src.buffer = this.alarmBuffer;
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.28, t);
@@ -1544,7 +1735,7 @@ class SynthAudio {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
 
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
@@ -1566,7 +1757,7 @@ class SynthAudio {
     osc.stop(t + 0.5);
 
     if (this.noiseBuffer) {
-      const noise = this.ctx.createBufferSource();
+      const noise = this.trackTransient(this.ctx.createBufferSource());
       noise.buffer = this.noiseBuffer;
       const nGain = this.ctx.createGain();
       nGain.gain.setValueAtTime(0.18, t);
@@ -1574,6 +1765,7 @@ class SynthAudio {
       noise.connect(nGain);
       nGain.connect(this.sfxGain);
       noise.start(t);
+      noise.stop(t + 0.24);
     }
   }
 
@@ -1582,7 +1774,7 @@ class SynthAudio {
     const t = this.ctx.currentTime;
 
     // Stage 1: crisp metallic mag eject click
-    const ejectOsc = this.ctx.createOscillator();
+    const ejectOsc = this.trackTransient(this.ctx.createOscillator());
     const ejectGain = this.ctx.createGain();
     ejectOsc.type = 'triangle';
     ejectOsc.frequency.setValueAtTime(520, t);
@@ -1596,7 +1788,7 @@ class SynthAudio {
 
     // Stage 2: rising plasma cell lock-in whine
     const lockTime = t + 0.48;
-    const lockOsc = this.ctx.createOscillator();
+    const lockOsc = this.trackTransient(this.ctx.createOscillator());
     const lockGain = this.ctx.createGain();
     lockOsc.type = 'sine';
     lockOsc.frequency.setValueAtTime(280, lockTime);
@@ -1615,7 +1807,7 @@ class SynthAudio {
     const t = this.ctx.currentTime;
 
     // Deep dimensional hum + rising harmonic chime
-    const subOsc = this.ctx.createOscillator();
+    const subOsc = this.trackTransient(this.ctx.createOscillator());
     const subGain = this.ctx.createGain();
     subOsc.type = 'sine';
     subOsc.frequency.setValueAtTime(65, t);
@@ -1632,7 +1824,7 @@ class SynthAudio {
     freqs.forEach((f, idx) => {
       if (!this.ctx || !this.sfxGain) return;
       const start = t + idx * 0.09;
-      const osc = this.ctx.createOscillator();
+      const osc = this.trackTransient(this.ctx.createOscillator());
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(f * 0.9, start);
@@ -1652,7 +1844,7 @@ class SynthAudio {
     const t = this.ctx.currentTime;
 
     // Rising hyperspace sweep
-    const sweep = this.ctx.createOscillator();
+    const sweep = this.trackTransient(this.ctx.createOscillator());
     const sweepFilter = this.ctx.createBiquadFilter();
     const sweepGain = this.ctx.createGain();
     sweep.type = 'sawtooth';
@@ -1675,7 +1867,7 @@ class SynthAudio {
     const chimeTime = t + 1.05;
     [523.25, 659.25, 783.99, 1046.5].forEach((freq) => {
       if (!this.ctx || !this.sfxGain) return;
-      const osc = this.ctx.createOscillator();
+      const osc = this.trackTransient(this.ctx.createOscillator());
       const gain = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, chimeTime);
@@ -1692,7 +1884,7 @@ class SynthAudio {
   playUI() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(1200, t);
@@ -1709,7 +1901,7 @@ class SynthAudio {
     const t = this.ctx.currentTime;
     [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
       if (!this.ctx || !this.sfxGain) return;
-      const osc = this.ctx.createOscillator();
+      const osc = this.trackTransient(this.ctx.createOscillator());
       const gain = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, t + i * 0.06);
@@ -1726,7 +1918,7 @@ class SynthAudio {
   playEmpty() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
     osc.type = 'square';
     osc.frequency.setValueAtTime(220, t);
@@ -1741,7 +1933,7 @@ class SynthAudio {
   playDash() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(420, t);
@@ -1757,7 +1949,7 @@ class SynthAudio {
   playCrit() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(1760, t);
@@ -1773,7 +1965,7 @@ class SynthAudio {
   playEmpPulse() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(880, t);
@@ -1791,7 +1983,7 @@ class SynthAudio {
     const t = this.ctx.currentTime;
     [330, 440, 660, 880].forEach((freq, idx) => {
       if (!this.ctx || !this.sfxGain) return;
-      const osc = this.ctx.createOscillator();
+      const osc = this.trackTransient(this.ctx.createOscillator());
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, t + idx * 0.05);
@@ -1808,7 +2000,7 @@ class SynthAudio {
   playMissileLaunch() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(150, t);
@@ -1821,10 +2013,105 @@ class SynthAudio {
     osc.stop(t + 0.34);
   }
 
+  playBossPhaseShift() {
+    if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    const roar = this.trackTransient(this.ctx.createOscillator());
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    roar.type = 'sawtooth';
+    roar.frequency.setValueAtTime(95, t);
+    roar.frequency.linearRampToValueAtTime(145, t + 0.25);
+    roar.frequency.exponentialRampToValueAtTime(42, t + 0.85);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(900, t);
+    filter.frequency.exponentialRampToValueAtTime(220, t + 0.85);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.3, t + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.88);
+    roar.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+    roar.start(t);
+    roar.stop(t + 0.9);
+  }
+
+  playRelayActivated() {
+    if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    [587.33, 880, 1174.66].forEach((freq, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.trackTransient(this.ctx.createOscillator());
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + idx * 0.07);
+      gain.gain.setValueAtTime(0.001, t + idx * 0.07);
+      gain.gain.linearRampToValueAtTime(0.1, t + idx * 0.07 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.07 + 0.26);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t + idx * 0.07);
+      osc.stop(t + idx * 0.07 + 0.28);
+    });
+  }
+
+  playSecretDiscovered() {
+    if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.trackTransient(this.ctx.createOscillator());
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t + idx * 0.065);
+      gain.gain.setValueAtTime(0.001, t + idx * 0.065);
+      gain.gain.linearRampToValueAtTime(0.11, t + idx * 0.065 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.065 + 0.34);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t + idx * 0.065);
+      osc.stop(t + idx * 0.065 + 0.36);
+    });
+  }
+
+  playShieldPickup() {
+    if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    const osc = this.trackTransient(this.ctx.createOscillator());
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(440, t);
+    osc.frequency.exponentialRampToValueAtTime(880, t + 0.16);
+    gain.gain.setValueAtTime(0.13, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.24);
+  }
+
+  playBiomeEventAlert() {
+    if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    [660, 880].forEach((freq, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.trackTransient(this.ctx.createOscillator());
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + idx * 0.11);
+      gain.gain.setValueAtTime(0.09, t + idx * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.11 + 0.14);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t + idx * 0.11);
+      osc.stop(t + idx * 0.11 + 0.16);
+    });
+  }
+
   playCrateBreak() {
     if (!this.ensureContext() || !this.ctx || !this.sfxGain) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
+    const osc = this.trackTransient(this.ctx.createOscillator());
     const gain = this.ctx.createGain();
     osc.type = 'square';
     osc.frequency.setValueAtTime(320, t);
@@ -1869,10 +2156,77 @@ class SynthAudio {
   }
 
   dispose() {
+    this.stopCombatLoopSfx();
     if (this.heartbeatInterval !== null) {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
     }
+    for (const drone of this.ambientDrones) {
+      try {
+        drone.stop();
+      } catch {
+        // Ignore already stopped oscillator
+      }
+      try {
+        drone.disconnect();
+      } catch {
+        // Ignore already disconnected node
+      }
+    }
+    this.ambientDrones = [];
+    if (this.ambientLfo) {
+      try {
+        this.ambientLfo.stop();
+      } catch {
+        // Ignore already stopped LFO
+      }
+      try {
+        this.ambientLfo.disconnect();
+      } catch {
+        // Ignore already disconnected node
+      }
+      this.ambientLfo = null;
+    }
+    if (this.ambientFilter) {
+      try {
+        this.ambientFilter.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.ambientFilter = null;
+    }
+    if (this.ambientGain) {
+      try {
+        this.ambientGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.ambientGain = null;
+    }
+    this.ambientStarted = false;
+
+    if (this.motorOsc) {
+      try {
+        this.motorOsc.stop();
+      } catch {
+        // Ignore already stopped motor oscillator
+      }
+      try {
+        this.motorOsc.disconnect();
+      } catch {
+        // Ignore already disconnected node
+      }
+      this.motorOsc = null;
+    }
+    if (this.motorGain) {
+      try {
+        this.motorGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.motorGain = null;
+    }
+
     for (const layer of [this.musicLayer, this.ambienceLayer]) {
       if (layer.active) {
         this.stopSlotImmediately(layer.active);
@@ -1915,9 +2269,15 @@ export const playPortalOpen = () => audioSystem.playPortalOpen();
 export const playPortalWarp = () => audioSystem.playPortalWarp();
 export const updateBiomeAmbience = (chapter: BiomeChapter) => audioSystem.updateBiomeAmbience(chapter);
 
+export const playShootVariant = (weapon: WeaponArchetype) => audioSystem.playShootVariant(weapon);
+
 export const playSound = (
   sound:
     | 'shoot'
+    | 'shoot_plasma'
+    | 'shoot_shotgun'
+    | 'shoot_railgun'
+    | 'shoot_cryo'
     | 'hit'
     | 'destroy'
     | 'alarm'
@@ -1931,9 +2291,20 @@ export const playSound = (
     | 'overdrive'
     | 'missile'
     | 'crate_break'
+    | 'boss_phase'
+    | 'relay_activated'
+    | 'secret_discovered'
+    | 'shield_pickup'
+    | 'biome_event'
 ) => {
   switch (sound) {
-    case 'shoot': audioSystem.playShoot(); break;
+    case 'shoot':
+    case 'shoot_plasma':
+      audioSystem.playShootPlasma();
+      break;
+    case 'shoot_shotgun': audioSystem.playShootShotgun(); break;
+    case 'shoot_railgun': audioSystem.playShootRailgun(); break;
+    case 'shoot_cryo': audioSystem.playShootCryo(); break;
     case 'hit': audioSystem.playHit(); break;
     case 'destroy': audioSystem.playDestroy(); break;
     case 'alarm': audioSystem.playAlarm(); break;
@@ -1947,5 +2318,10 @@ export const playSound = (
     case 'overdrive': audioSystem.playOverdrive(); break;
     case 'missile': audioSystem.playMissileLaunch(); break;
     case 'crate_break': audioSystem.playCrateBreak(); break;
+    case 'boss_phase': audioSystem.playBossPhaseShift(); break;
+    case 'relay_activated': audioSystem.playRelayActivated(); break;
+    case 'secret_discovered': audioSystem.playSecretDiscovered(); break;
+    case 'shield_pickup': audioSystem.playShieldPickup(); break;
+    case 'biome_event': audioSystem.playBiomeEventAlert(); break;
   }
 };

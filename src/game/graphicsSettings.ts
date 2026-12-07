@@ -14,6 +14,7 @@ export interface GraphicsConfig {
   dustCount: number;
   antialias: boolean;
   brightness: number; // 0.5 to 1.5 (default 1.0)
+  autoQuality?: boolean;
 }
 
 export interface HardwareInfo {
@@ -40,6 +41,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsConfig> = {
     dustCount: 50,
     antialias: false,
     brightness: 1.0,
+    autoQuality: false,
   },
   MEDIUM: {
     preset: 'MEDIUM',
@@ -52,6 +54,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsConfig> = {
     dustCount: 180,
     antialias: true,
     brightness: 1.0,
+    autoQuality: false,
   },
   HIGH: {
     preset: 'HIGH',
@@ -64,6 +67,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsConfig> = {
     dustCount: 380,
     antialias: true,
     brightness: 1.0,
+    autoQuality: false,
   },
   CUSTOM: {
     preset: 'CUSTOM',
@@ -76,6 +80,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsConfig> = {
     dustCount: 180,
     antialias: true,
     brightness: 1.0,
+    autoQuality: false,
   },
 };
 
@@ -101,8 +106,13 @@ export function resolveGraphicsPreset(config: Partial<GraphicsConfig>): Graphics
 }
 
 const STORAGE_KEY = 'scifi_fps_graphics_v1';
+let cachedHardwareInfo: HardwareInfo | null = null;
 
 export function detectHardware(): HardwareInfo {
+  if (cachedHardwareInfo) {
+    return cachedHardwareInfo;
+  }
+
   let gpu = 'Desconocida';
   let vendor = 'Desconocido';
   let isLowEnd = false;
@@ -144,9 +154,10 @@ export function detectHardware(): HardwareInfo {
   } finally {
     if (gl) {
       try {
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        const loseExt = gl.getExtension('WEBGL_lose_context');
+        if (loseExt) loseExt.loseContext();
       } catch {
-        // Ignore context release error
+        // Ignore lose context error
       }
     }
     if (canvas) {
@@ -253,7 +264,7 @@ export function detectHardware(): HardwareInfo {
     ? `${gpu} (Detectado como gráficos integrados o recursos moderados -> Modo Rendimiento)`
     : `${gpu} (Detectado hardware dedicado -> Modo ${recommended === 'HIGH' ? 'Alta Calidad' : 'Equilibrado'})`;
 
-  return {
+  const info: HardwareInfo = {
     gpu,
     vendor,
     isLowEnd,
@@ -264,6 +275,8 @@ export function detectHardware(): HardwareInfo {
     maxTextureSize,
     devicePixelRatio,
   };
+  cachedHardwareInfo = info;
+  return info;
 }
 
 export function loadSavedGraphicsConfig(): GraphicsConfig {
@@ -291,9 +304,10 @@ export function loadSavedGraphicsConfig(): GraphicsConfig {
             ...base,
             ...parsed,
             // Guarantee safety limits even if corrupted in storage
-            dpr: Math.min(1.2, Math.max(0.75, rawDpr)),
+            dpr: Math.min(1.5, Math.max(0.75, rawDpr)),
             shadowMapSize: rawShadowSize >= 1024 ? 1024 : 512,
             brightness: Math.min(1.5, Math.max(0.5, rawBrightness)),
+            autoQuality: typeof parsed.autoQuality === 'boolean' ? parsed.autoQuality : false,
           };
           merged.preset = resolveGraphicsPreset(merged);
           return merged;

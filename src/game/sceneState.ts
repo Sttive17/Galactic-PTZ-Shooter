@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Target, Projectile, CombatDrop } from '../types/game';
+import type { Target, Projectile, CombatDrop, InteractiveNode, SecretZone } from '../types/game';
 import type { MapBox } from './mapGenerator';
 
 export interface AllyRadarEntry {
@@ -32,6 +32,8 @@ export const SceneState = {
   projectiles: [] as Projectile[],
   drops: [] as CombatDrop[],
   colliders: [] as MapBox[],
+  interactiveNodes: [] as InteractiveNode[],
+  secretZones: [] as SecretZone[],
   touchControls: {
     moveX: 0,
     moveY: 0,
