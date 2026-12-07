@@ -5,6 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import type { EnemyArchetype } from '../../types/game';
 import { usePreloadedModel } from '../../game/modelLoader';
 import type { ModelKey } from '../../game/modelLoader';
+import { disposeMixer } from '../../game/disposal';
 
 const ModelCraft = ({
   modelKey,
@@ -18,8 +19,12 @@ const ModelCraft = ({
   position?: [number, number, number];
 }) => {
   const model = usePreloadedModel(modelKey);
-  const isDrone = modelKey === 'DRONE_GUNNER' || modelKey === 'DRONE_SCOUT';
-  const isHeavyUnit = modelKey === 'ROBOT_WALKER' || modelKey === 'HEAVY_CYBORG';
+  const isDrone = modelKey === 'DRONE_GUNNER' || modelKey === 'DRONE_SCOUT' || modelKey === 'CRAFT_SCOUT';
+  const isHeavyUnit =
+    modelKey === 'ROBOT_WALKER' ||
+    modelKey === 'HEAVY_CYBORG' ||
+    modelKey === 'CRAFT_TANK' ||
+    modelKey === 'TURRET_HEAVY';
   const craftRef = useRef<THREE.Group>(null);
   const motionPhase = modelKey.length * 0.61;
 
@@ -42,9 +47,9 @@ const ModelCraft = ({
 
   useEffect(() => {
     return () => {
-      mixer?.stopAllAction();
+      disposeMixer(mixer, model);
     };
-  }, [mixer]);
+  }, [mixer, model]);
 
   // The GLB stays inside the moving target's transform. This local motion only
   // adds organic hover/float to the craft; the parent owns world coordinates.
@@ -69,7 +74,6 @@ const ModelCraft = ({
       <primitive object={model} />
       {isDrone && (
         <>
-          {/* Targeting lens and twin engine glow make the small GLB silhouettes readable at range. */}
           <mesh position={[0, 0.06, -0.62]}>
             <sphereGeometry args={[0.09, 12, 12]} />
             <meshBasicMaterial color="#fb7185" toneMapped={false} />
@@ -84,7 +88,6 @@ const ModelCraft = ({
       )}
       {isHeavyUnit && (
         <>
-          {/* Heavy silhouettes receive a powered spine and shoulder warning lamps. */}
           <mesh position={[0, 0.6, 0.12]}>
             <boxGeometry args={[0.07, 0.52, 0.05]} />
             <meshBasicMaterial color="#f59e0b" toneMapped={false} />
@@ -102,14 +105,14 @@ const ModelCraft = ({
 };
 
 const BOSS_RIGS = {
-  1: { color: '#38bdf8', accent: '#fbbf24', radius: 2.25, batteries: 2 },
-  2: { color: '#22d3ee', accent: '#a855f7', radius: 2.5, batteries: 3 },
-  3: { color: '#f59e0b', accent: '#fb7185', radius: 2.6, batteries: 4 },
-  4: { color: '#a855f7', accent: '#67e8f9', radius: 2.15, batteries: 2 },
-  5: { color: '#f97316', accent: '#facc15', radius: 2.7, batteries: 4 },
-  6: { color: '#c084fc', accent: '#22d3ee', radius: 2.75, batteries: 3 },
-  7: { color: '#fb7185', accent: '#f59e0b', radius: 2.9, batteries: 4 },
-  8: { color: '#f43f5e', accent: '#facc15', radius: 3.15, batteries: 4 },
+  1: { color: '#38bdf8', accent: '#fbbf24', radius: 2.25, batteries: 2, modelKey: 'BOSS_RACER' as ModelKey, modelScale: 1.35 },
+  2: { color: '#22d3ee', accent: '#a855f7', radius: 2.5, batteries: 3, modelKey: 'BOSS_BEHEMOTH' as ModelKey, modelScale: 0.95 },
+  3: { color: '#f59e0b', accent: '#fb7185', radius: 2.6, batteries: 4, modelKey: 'TURRET_HEAVY' as ModelKey, modelScale: 1.55 },
+  4: { color: '#a855f7', accent: '#67e8f9', radius: 2.15, batteries: 2, modelKey: 'CRAFT_BOSS' as ModelKey, modelScale: 1.55 },
+  5: { color: '#f97316', accent: '#facc15', radius: 2.7, batteries: 4, modelKey: 'BOSS_TITAN' as ModelKey, modelScale: 1.45 },
+  6: { color: '#c084fc', accent: '#22d3ee', radius: 2.75, batteries: 3, modelKey: 'BOSS_VORTEX' as ModelKey, modelScale: 1.55 },
+  7: { color: '#fb7185', accent: '#f59e0b', radius: 2.9, batteries: 4, modelKey: 'BOSS_MECHA_TITAN' as ModelKey, modelScale: 1.1 },
+  8: { color: '#f43f5e', accent: '#facc15', radius: 3.15, batteries: 4, modelKey: 'BOSS_OMEGA' as ModelKey, modelScale: 1.65 },
 } as const;
 
 /** Visible weak-core and weapon silhouette shared by every boss family. */
@@ -117,10 +120,20 @@ const BossThreatRig = ({
   tier,
   isTargeted,
   isShielded,
+  isVulnerable,
+  isChilled,
+  bossPhase = 1,
+  telegraphRingRef,
+  telegraphBeamRef,
 }: {
   tier: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   isTargeted: boolean;
   isShielded: boolean;
+  isVulnerable?: boolean;
+  isChilled?: boolean;
+  bossPhase?: 1 | 2 | 3;
+  telegraphRingRef?: RefObject<THREE.Mesh | null>;
+  telegraphBeamRef?: RefObject<THREE.Mesh | null>;
 }) => {
   const coreRef = useRef<THREE.Mesh>(null);
   const innerRingRef = useRef<THREE.Mesh>(null);
@@ -129,41 +142,103 @@ const BossThreatRig = ({
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
-    const pulse = 1 + Math.sin(clock.elapsedTime * (isTargeted ? 10 : 4)) * 0.09;
+    const pulseBase = isVulnerable ? 1.45 : isTargeted ? 1.0 : 1.0;
+    const pulse = pulseBase + Math.sin(clock.elapsedTime * (isVulnerable ? 14 : isTargeted ? 10 : 4)) * (isVulnerable ? 0.18 : 0.09);
+    const rotMult = bossPhase === 3 ? 2.2 : bossPhase === 2 ? 1.5 : 1.0;
     if (coreRef.current) {
       coreRef.current.scale.setScalar(pulse);
-      coreRef.current.rotation.y += dt * 1.8;
+      coreRef.current.rotation.y += dt * 1.8 * rotMult;
     }
     if (innerRingRef.current) {
-      innerRingRef.current.rotation.x += dt * 1.25;
-      innerRingRef.current.rotation.z -= dt * 0.8;
+      innerRingRef.current.rotation.x += dt * 1.25 * rotMult;
+      innerRingRef.current.rotation.z -= dt * 0.8 * rotMult;
     }
     if (outerRingRef.current) {
-      outerRingRef.current.rotation.y -= dt * 0.95;
-      outerRingRef.current.rotation.x += dt * 0.45;
+      outerRingRef.current.rotation.y -= dt * 0.95 * rotMult;
+      outerRingRef.current.rotation.x += dt * 0.45 * rotMult;
     }
   });
+
+  const coreColor = isVulnerable ? '#facc15' : isChilled ? '#67e8f9' : config.color;
+  const ringColor = isVulnerable ? '#67e8f9' : bossPhase === 3 ? '#f43f5e' : bossPhase === 2 ? '#f59e0b' : config.accent;
 
   return (
     <group position={[0, 1.25, 0]}>
       <mesh ref={coreRef}>
-        <octahedronGeometry args={[0.43, 1]} />
+        <octahedronGeometry args={[0.45, 1]} />
         <meshStandardMaterial
-          color={config.color}
-          emissive={config.color}
-          emissiveIntensity={isTargeted ? 5.5 : 3.2}
+          color={coreColor}
+          emissive={coreColor}
+          emissiveIntensity={isVulnerable ? 7.5 : isTargeted ? 5.5 : 3.2}
           metalness={0.7}
           roughness={0.18}
           toneMapped={false}
         />
       </mesh>
       <mesh ref={innerRingRef} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.74, 0.045, 8, 24]} />
-        <meshBasicMaterial color={config.accent} toneMapped={false} />
+        <torusGeometry args={[0.78, 0.048, 8, 24]} />
+        <meshBasicMaterial color={ringColor} toneMapped={false} />
       </mesh>
       <mesh ref={outerRingRef} rotation={[0.65, 0, 0.3]}>
-        <torusGeometry args={[1.05, 0.026, 8, 28]} />
-        <meshBasicMaterial color={config.color} transparent opacity={0.78} toneMapped={false} />
+        <torusGeometry args={[1.1, 0.03, 8, 28]} />
+        <meshBasicMaterial color={coreColor} transparent opacity={0.82} toneMapped={false} />
+      </mesh>
+
+      {/* Overheat Exposed Vulnerability Core Shell */}
+      {isVulnerable && (
+        <mesh>
+          <icosahedronGeometry args={[1.45, 1]} />
+          <meshBasicMaterial
+            color="#facc15"
+            wireframe
+            transparent
+            opacity={0.48}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
+
+      {/* Phase 2/3 Enraged Aura Ring */}
+      {bossPhase >= 2 && (
+        <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -0.45, 0]}>
+          <ringGeometry args={[config.radius * 0.85, config.radius * 0.96, 32]} />
+          <meshBasicMaterial
+            color={bossPhase === 3 ? '#ef4444' : '#f59e0b'}
+            transparent
+            opacity={0.45}
+            side={THREE.DoubleSide}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
+
+      {/* Telegraphed Danger Nova Ring & Laser Charge Line */}
+      <mesh ref={telegraphRingRef} visible={false} rotation={[Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.75, 1.0, 36]} />
+        <meshBasicMaterial
+          color="#ff2a55"
+          transparent
+          opacity={0.85}
+          side={THREE.DoubleSide}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
+      <mesh ref={telegraphBeamRef} visible={false} position={[0, 0, 14]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.08, 0.22, 28, 8]} />
+        <meshBasicMaterial
+          color="#facc15"
+          transparent
+          opacity={0.78}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          toneMapped={false}
+        />
       </mesh>
 
       {Array.from({ length: config.batteries }, (_, index) => {
@@ -190,7 +265,7 @@ const BossThreatRig = ({
             color={config.color}
             wireframe
             transparent
-            opacity={0.16}
+            opacity={0.22}
             depthWrite={false}
             toneMapped={false}
           />
@@ -203,265 +278,92 @@ const BossThreatRig = ({
 export interface BossHullProps {
   isTargeted: boolean;
   isShielded: boolean;
+  isVulnerable?: boolean;
+  isChilled?: boolean;
+  bossPhase?: 1 | 2 | 3;
   coreRef: RefObject<THREE.Mesh | null>;
   ring1Ref: RefObject<THREE.Mesh | null>;
   ring2Ref: RefObject<THREE.Mesh | null>;
   ring3Ref?: RefObject<THREE.Mesh | null>;
+  telegraphRingRef?: RefObject<THREE.Mesh | null>;
+  telegraphBeamRef?: RefObject<THREE.Mesh | null>;
 }
-
-// Boss Tier 1: CENTINELA ALFA (Colossal Mecha Quadruped Titan)
-const StrikerHull = ({ isTargeted, isShielded, coreRef, ring1Ref, ring2Ref }: BossHullProps) => {
-  return (
-    <>
-      <ModelCraft modelKey="BOSS_MECHA_TITAN" scale={0.9} rotation={[0, Math.PI, 0]} position={[0, -0.4, 0]} />
-      {/* Target & Raycast Reference Core (transparent anchor) */}
-      <mesh ref={coreRef} visible={false}>
-        <sphereGeometry args={[0.5, 8, 8]} />
-      </mesh>
-      <mesh ref={ring1Ref} visible={false} />
-      <mesh ref={ring2Ref} visible={false} />
-
-      {/* Dynamic Shield & Threat Aura */}
-      {isShielded && (
-        <mesh>
-          <sphereGeometry args={[3.2, 18, 18]} />
-          <meshBasicMaterial color="#38bdf8" wireframe transparent opacity={0.35} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
-      {isTargeted && (
-        <mesh position={[0, 2.8, 0]}>
-          <octahedronGeometry args={[0.35, 0]} />
-          <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-        </mesh>
-      )}
-    </>
-  );
-};
-
-// Boss Tier 2: TITÁN AEGIS (Armored Behemoth Fortress)
-const AegisHull = ({ isTargeted, isShielded, coreRef, ring1Ref, ring2Ref }: BossHullProps) => {
-  return (
-    <>
-      <ModelCraft modelKey="BOSS_BEHEMOTH" scale={0.9} rotation={[0, Math.PI, 0]} position={[0, -0.45, 0]} />
-      <mesh ref={coreRef} visible={false}>
-        <sphereGeometry args={[0.5, 8, 8]} />
-      </mesh>
-      <mesh ref={ring1Ref} visible={false} />
-      <mesh ref={ring2Ref} visible={false} />
-
-      {isShielded && (
-        <mesh>
-          <sphereGeometry args={[3.4, 20, 20]} />
-          <meshBasicMaterial color="#22d3ee" wireframe transparent opacity={0.38} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
-      {isTargeted && (
-        <mesh position={[0, 3.0, 0]}>
-          <octahedronGeometry args={[0.35, 0]} />
-          <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-        </mesh>
-      )}
-    </>
-  );
-};
-
-// Boss Tier 3: LEVIATÁN TORMENTA
-const StormHull = ({ isTargeted, isShielded, coreRef, ring1Ref, ring2Ref }: BossHullProps) => {
-  return (
-    <>
-      <ModelCraft modelKey="BOSS_MECHA_TITAN" scale={1.0} rotation={[0, Math.PI, 0]} position={[0, -0.4, 0]} />
-      <mesh ref={coreRef} visible={false}>
-        <sphereGeometry args={[0.5, 8, 8]} />
-      </mesh>
-      <mesh ref={ring1Ref} visible={false} />
-      <mesh ref={ring2Ref} visible={false} />
-      {isShielded && (
-        <mesh>
-          <sphereGeometry args={[3.5, 18, 18]} />
-          <meshBasicMaterial color="#f59e0b" wireframe transparent opacity={0.35} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
-      {isTargeted && (
-        <mesh position={[0, 3.2, 0]}>
-          <octahedronGeometry args={[0.35, 0]} />
-          <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-        </mesh>
-      )}
-    </>
-  );
-};
-
-// Boss Tier 4: ESPECTRO FASE
-const PhantomBossHull = ({ isTargeted, isShielded, coreRef, ring1Ref, ring2Ref }: BossHullProps) => {
-  return (
-    <>
-      <ModelCraft modelKey="ROBOT_WALKER" scale={2.8} rotation={[0, Math.PI, 0]} position={[0, -0.4, 0]} />
-      <mesh ref={coreRef} visible={false}>
-        <sphereGeometry args={[0.5, 8, 8]} />
-      </mesh>
-      <mesh ref={ring1Ref} visible={false} />
-      <mesh ref={ring2Ref} visible={false} />
-      {isShielded && (
-        <mesh>
-          <sphereGeometry args={[3.2, 18, 18]} />
-          <meshBasicMaterial color="#a855f7" wireframe transparent opacity={0.35} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
-      {isTargeted && (
-        <mesh position={[0, 3.2, 0]}>
-          <octahedronGeometry args={[0.35, 0]} />
-          <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-        </mesh>
-      )}
-    </>
-  );
-};
-
-// Boss Tier 5: ACORAZADO ARTILLERO
-const ArtilleryBossHull = ({ isTargeted, isShielded, coreRef, ring1Ref, ring2Ref }: BossHullProps) => {
-  return (
-    <>
-      <ModelCraft modelKey="HEAVY_CYBORG" scale={3.2} rotation={[0, Math.PI, 0]} position={[0, -0.5, 0]} />
-      <mesh ref={coreRef} visible={false}>
-        <sphereGeometry args={[0.5, 8, 8]} />
-      </mesh>
-      <mesh ref={ring1Ref} visible={false} />
-      <mesh ref={ring2Ref} visible={false} />
-      {isShielded && (
-        <mesh>
-          <sphereGeometry args={[3.6, 18, 18]} />
-          <meshBasicMaterial color="#ea580c" wireframe transparent opacity={0.35} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
-      {isTargeted && (
-        <mesh position={[0, 3.4, 0]}>
-          <octahedronGeometry args={[0.35, 0]} />
-          <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-        </mesh>
-      )}
-    </>
-  );
-};
-
-// Boss Tier 6: HIDRA FASE-ESCUDO
-const HydraBossHull = ({ isTargeted, isShielded, coreRef, ring1Ref, ring2Ref, ring3Ref }: BossHullProps) => {
-  return (
-    <>
-      <ModelCraft modelKey="BOSS_BEHEMOTH" scale={1.05} rotation={[0, Math.PI, 0]} position={[0, -0.5, 0]} />
-      <mesh ref={coreRef} visible={false}>
-        <sphereGeometry args={[0.5, 8, 8]} />
-      </mesh>
-      <mesh ref={ring1Ref} visible={false} />
-      <mesh ref={ring2Ref} visible={false} />
-      {ring3Ref && <mesh ref={ring3Ref} visible={false} />}
-      {isShielded && (
-        <mesh>
-          <sphereGeometry args={[3.6, 20, 20]} />
-          <meshBasicMaterial color="#06b6d4" wireframe transparent opacity={0.35} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
-      {isTargeted && (
-        <mesh position={[0, 3.4, 0]}>
-          <octahedronGeometry args={[0.35, 0]} />
-          <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-        </mesh>
-      )}
-    </>
-  );
-};
-
-// Boss Tier 7: VÓRTICE ESTELAR
-const VortexBossHull = ({ isTargeted, isShielded, coreRef, ring1Ref, ring2Ref, ring3Ref }: BossHullProps) => {
-  return (
-    <>
-      <ModelCraft modelKey="BOSS_MECHA_TITAN" scale={1.1} rotation={[0, Math.PI, 0]} position={[0, -0.5, 0]} />
-      <mesh ref={coreRef} visible={false}>
-        <sphereGeometry args={[0.5, 8, 8]} />
-      </mesh>
-      <mesh ref={ring1Ref} visible={false} />
-      <mesh ref={ring2Ref} visible={false} />
-      {ring3Ref && <mesh ref={ring3Ref} visible={false} />}
-      {isShielded && (
-        <mesh>
-          <sphereGeometry args={[3.8, 20, 20]} />
-          <meshBasicMaterial color="#c084fc" wireframe transparent opacity={0.35} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
-      {isTargeted && (
-        <mesh position={[0, 3.6, 0]}>
-          <octahedronGeometry args={[0.35, 0]} />
-          <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-        </mesh>
-      )}
-    </>
-  );
-};
-
-// Boss Tier 8: NÚCLEO OMEGA
-const OmegaHull = ({ isTargeted, isShielded, coreRef, ring1Ref, ring2Ref, ring3Ref }: BossHullProps) => {
-  return (
-    <>
-      <ModelCraft modelKey="BOSS_MECHA_TITAN" scale={1.2} rotation={[0, Math.PI, 0]} position={[0, -0.5, 0]} />
-      <mesh ref={coreRef} visible={false}>
-        <sphereGeometry args={[0.5, 8, 8]} />
-      </mesh>
-      <mesh ref={ring1Ref} visible={false} />
-      <mesh ref={ring2Ref} visible={false} />
-      {ring3Ref && <mesh ref={ring3Ref} visible={false} />}
-      {isShielded && (
-        <mesh>
-          <sphereGeometry args={[4.0, 22, 22]} />
-          <meshBasicMaterial color="#f43f5e" wireframe transparent opacity={0.38} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
-      {isTargeted && (
-        <mesh position={[0, 3.8, 0]}>
-          <octahedronGeometry args={[0.4, 0]} />
-          <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-        </mesh>
-      )}
-    </>
-  );
-};
 
 export const BossVisual = ({
   tier,
-  ...props
+  isTargeted,
+  isShielded,
+  isVulnerable,
+  isChilled,
+  bossPhase = 1,
+  coreRef,
+  ring1Ref,
+  ring2Ref,
+  ring3Ref,
+  telegraphRingRef,
+  telegraphBeamRef,
 }: BossHullProps & { tier: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 }) => {
-  let hull: React.ReactNode;
-  switch (tier) {
-    case 1:
-      hull = <StrikerHull {...props} />;
-      break;
-    case 2:
-      hull = <AegisHull {...props} />;
-      break;
-    case 3:
-      hull = <StormHull {...props} />;
-      break;
-    case 4:
-      hull = <PhantomBossHull {...props} />;
-      break;
-    case 5:
-      hull = <ArtilleryBossHull {...props} />;
-      break;
-    case 6:
-      hull = <HydraBossHull {...props} />;
-      break;
-    case 7:
-      hull = <VortexBossHull {...props} />;
-      break;
-    case 8:
-      hull = <OmegaHull {...props} />;
-      break;
-    default:
-      hull = <StrikerHull {...props} />;
-  }
-
+  const cfg = BOSS_RIGS[tier] ?? BOSS_RIGS[1];
   return (
     <>
-      {hull}
-      <BossThreatRig tier={tier} isTargeted={props.isTargeted} isShielded={props.isShielded} />
+      <ModelCraft
+        modelKey={cfg.modelKey}
+        scale={cfg.modelScale}
+        rotation={[0, Math.PI, 0]}
+        position={[0, -0.45, 0]}
+      />
+      <mesh ref={coreRef} visible={false}>
+        <sphereGeometry args={[0.5, 8, 8]} />
+      </mesh>
+      <mesh ref={ring1Ref} visible={false} />
+      <mesh ref={ring2Ref} visible={false} />
+      {ring3Ref && <mesh ref={ring3Ref} visible={false} />}
+
+      {isShielded && (
+        <mesh>
+          <sphereGeometry args={[cfg.radius + 1.0, 20, 20]} />
+          <meshBasicMaterial
+            color={cfg.color}
+            wireframe
+            transparent
+            opacity={0.35}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
+
+      {isChilled && (
+        <mesh>
+          <sphereGeometry args={[cfg.radius + 0.65, 16, 16]} />
+          <meshBasicMaterial
+            color="#67e8f9"
+            wireframe
+            transparent
+            opacity={0.34}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
+
+      {isTargeted && (
+        <mesh position={[0, 3.3, 0]}>
+          <octahedronGeometry args={[0.38, 0]} />
+          <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
+        </mesh>
+      )}
+
+      <BossThreatRig
+        tier={tier}
+        isTargeted={isTargeted}
+        isShielded={isShielded}
+        isVulnerable={isVulnerable}
+        isChilled={isChilled}
+        bossPhase={bossPhase}
+        telegraphRingRef={telegraphRingRef}
+        telegraphBeamRef={telegraphBeamRef}
+      />
     </>
   );
 };
@@ -470,278 +372,173 @@ export interface DroneVisualProps {
   archetype: EnemyArchetype;
   isTargeted: boolean;
   isDamaged: boolean;
+  isChilled?: boolean;
   coreRef: RefObject<THREE.Mesh | null>;
   shieldRef: RefObject<THREE.Mesh | null>;
   ring1Ref: RefObject<THREE.Group | null>;
   ring2Ref: RefObject<THREE.Group | null>;
+  telegraphRef?: RefObject<THREE.Mesh | null>;
+  tetherRef?: RefObject<THREE.Mesh | null>;
 }
+
+const ARCHETYPE_MODEL_MAP: Record<
+  EnemyArchetype,
+  { key: ModelKey; scale: number; yOffset: number; auraColor: string; auraRadius: number }
+> = {
+  SCOUT: { key: 'DRONE_SCOUT', scale: 1.8, yOffset: -0.06, auraColor: '#39ff14', auraRadius: 1.05 },
+  STRIKER: { key: 'DRONE_GUNNER', scale: 1.8, yOffset: -0.06, auraColor: '#f59e0b', auraRadius: 1.05 },
+  FLANKER: { key: 'FIGHTER_INTERCEPTOR', scale: 1.5, yOffset: -0.06, auraColor: '#a855f7', auraRadius: 1.1 },
+  SNIPER: { key: 'CRAFT_SNIPER', scale: 1.55, yOffset: -0.08, auraColor: '#fb7185', auraRadius: 1.1 },
+  PHANTOM_SNIPER: { key: 'ROBOT_WALKER', scale: 1.9, yOffset: -0.06, auraColor: '#14b8a6', auraRadius: 1.1 },
+  TACTICIAN: { key: 'DRONE_GUNNER', scale: 1.95, yOffset: -0.06, auraColor: '#ef4444', auraRadius: 1.2 },
+  SWARMER: { key: 'CRAFT_SCOUT', scale: 1.25, yOffset: -0.04, auraColor: '#a3e635', auraRadius: 0.9 },
+  ARTILLERY: { key: 'CRAFT_TANK', scale: 1.65, yOffset: -0.1, auraColor: '#ea580c', auraRadius: 1.25 },
+  JUGGERNAUT: { key: 'HEAVY_CYBORG', scale: 2.15, yOffset: -0.08, auraColor: '#dc2626', auraRadius: 1.25 },
+  KAMIKAZE: { key: 'CRAFT_KAMIKAZE', scale: 1.5, yOffset: -0.05, auraColor: '#ff4400', auraRadius: 1.05 },
+  HEALER: { key: 'DRONE_SCOUT', scale: 1.7, yOffset: -0.05, auraColor: '#10b981', auraRadius: 1.08 },
+};
 
 export const DroneVisual = ({
   archetype,
   isTargeted,
   isDamaged,
+  isChilled,
   coreRef,
   shieldRef,
   ring1Ref,
   ring2Ref,
+  telegraphRef,
+  tetherRef,
 }: DroneVisualProps) => {
-  // STRIKER: Rapid Plasma Gunner Drone
-  if (archetype === 'STRIKER') {
-    return (
-      <>
-        <ModelCraft modelKey="DRONE_GUNNER" scale={1.8} rotation={[0, Math.PI, 0]} position={[0, -0.06, 0]} />
-        <mesh ref={coreRef} visible={false}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-        </mesh>
-        <mesh ref={shieldRef} visible={isTargeted || isDamaged}>
-          <sphereGeometry args={[1.05, 16, 16]} />
-          <meshBasicMaterial color={isTargeted ? '#ff3b5c' : '#f59e0b'} transparent opacity={0.24} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <group ref={ring1Ref} />
-        <group ref={ring2Ref} />
-        {isTargeted && (
-          <mesh position={[0, 1.25, 0]}>
-            <octahedronGeometry args={[0.16, 0]} />
-            <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-          </mesh>
-        )}
-      </>
-    );
-  }
+  const cfg = ARCHETYPE_MODEL_MAP[archetype] ?? ARCHETYPE_MODEL_MAP.SCOUT;
+  const isSniperClass = archetype === 'SNIPER' || archetype === 'PHANTOM_SNIPER';
 
-  // FLANKER: Fast Interceptor Craft
-  if (archetype === 'FLANKER') {
-    return (
-      <>
-        <ModelCraft modelKey="FIGHTER_INTERCEPTOR" scale={1.5} rotation={[0, Math.PI, 0]} position={[0, -0.06, 0]} />
-        <mesh ref={coreRef} visible={false}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-        </mesh>
-        <mesh ref={shieldRef} visible={isTargeted || isDamaged}>
-          <sphereGeometry args={[1.1, 16, 16]} />
-          <meshBasicMaterial color={isTargeted ? '#ff3b5c' : '#a855f7'} transparent opacity={0.24} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <group ref={ring1Ref} />
-        <group ref={ring2Ref} />
-        {isTargeted && (
-          <mesh position={[0, 1.25, 0]}>
-            <octahedronGeometry args={[0.16, 0]} />
-            <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-          </mesh>
-        )}
-      </>
-    );
-  }
-
-  // SNIPER: Long-range Precision Mech Walker
-  if (archetype === 'SNIPER') {
-    return (
-      <>
-        <ModelCraft modelKey="ROBOT_WALKER" scale={1.8} rotation={[0, Math.PI, 0]} position={[0, -0.1, 0]} />
-        <mesh ref={coreRef} visible={false}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-        </mesh>
-        <mesh ref={shieldRef} visible={isTargeted || isDamaged}>
-          <sphereGeometry args={[1.05, 16, 16]} />
-          <meshBasicMaterial color={isTargeted ? '#ff3b5c' : '#fb7185'} transparent opacity={0.24} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <group ref={ring1Ref} />
-        <group ref={ring2Ref} />
-        {isTargeted && (
-          <mesh position={[0, 1.3, 0]}>
-            <octahedronGeometry args={[0.16, 0]} />
-            <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-          </mesh>
-        )}
-      </>
-    );
-  }
-
-  // TACTICIAN: Heavy Commander Gunner Drone
-  if (archetype === 'TACTICIAN') {
-    return (
-      <>
-        <ModelCraft modelKey="DRONE_GUNNER" scale={1.9} rotation={[0, Math.PI, 0]} position={[0, -0.06, 0]} />
-        <mesh ref={coreRef} visible={false}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-        </mesh>
-        <mesh ref={shieldRef} visible={isTargeted || isDamaged}>
-          <sphereGeometry args={[1.15, 16, 16]} />
-          <meshBasicMaterial color={isTargeted ? '#ff3b5c' : '#ef4444'} transparent opacity={0.26} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <group ref={ring1Ref} />
-        <group ref={ring2Ref} />
-        {isTargeted && (
-          <mesh position={[0, 1.3, 0]}>
-            <octahedronGeometry args={[0.18, 0]} />
-            <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-          </mesh>
-        )}
-      </>
-    );
-  }
-
-  // SWARMER: High-speed Recon Scout Drone
-  if (archetype === 'SWARMER') {
-    return (
-      <>
-        <ModelCraft modelKey="DRONE_SCOUT" scale={1.3} rotation={[0, Math.PI, 0]} position={[0, -0.04, 0]} />
-        <mesh ref={coreRef} visible={false}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-        </mesh>
-        <mesh ref={shieldRef} visible={isTargeted || isDamaged}>
-          <sphereGeometry args={[0.9, 14, 14]} />
-          <meshBasicMaterial color={isTargeted ? '#ff3b5c' : '#a3e635'} transparent opacity={0.22} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <group ref={ring1Ref} />
-        <group ref={ring2Ref} />
-      </>
-    );
-  }
-
-  // ARTILLERY: Heavy Cyborg Titan
-  if (archetype === 'ARTILLERY') {
-    return (
-      <>
-        <ModelCraft modelKey="HEAVY_CYBORG" scale={2.2} rotation={[0, Math.PI, 0]} position={[0, -0.08, 0]} />
-        <mesh ref={coreRef} visible={false}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-        </mesh>
-        <mesh ref={shieldRef} visible={isTargeted || isDamaged}>
-          <sphereGeometry args={[1.25, 16, 16]} />
-          <meshBasicMaterial color={isTargeted ? '#ff3b5c' : '#ea580c'} transparent opacity={0.24} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <group ref={ring1Ref} />
-        <group ref={ring2Ref} />
-        {isTargeted && (
-          <mesh position={[0, 1.4, 0]}>
-            <octahedronGeometry args={[0.18, 0]} />
-            <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-          </mesh>
-        )}
-      </>
-    );
-  }
-
-  // PHANTOM_SNIPER: Cloaked Precision Walker
-  if (archetype === 'PHANTOM_SNIPER') {
-    return (
-      <>
-        <ModelCraft modelKey="ROBOT_WALKER" scale={1.9} rotation={[0, Math.PI, 0]} position={[0, -0.06, 0]} />
-        <mesh ref={coreRef} visible={false}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-        </mesh>
-        <mesh ref={shieldRef} visible={isTargeted || isDamaged}>
-          <sphereGeometry args={[1.1, 16, 16]} />
-          <meshBasicMaterial color={isTargeted ? '#ff3b5c' : '#14b8a6'} transparent opacity={0.25} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <group ref={ring1Ref} />
-        <group ref={ring2Ref} />
-        {isTargeted && (
-          <mesh position={[0, 1.35, 0]}>
-            <octahedronGeometry args={[0.16, 0]} />
-            <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-          </mesh>
-        )}
-      </>
-    );
-  }
-
-  // JUGGERNAUT: Armored Combat Cyborg
-  if (archetype === 'JUGGERNAUT') {
-    return (
-      <>
-        <ModelCraft modelKey="HEAVY_CYBORG" scale={2.1} rotation={[0, Math.PI, 0]} position={[0, -0.08, 0]} />
-        <mesh ref={coreRef} visible={false}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-        </mesh>
-        <mesh ref={shieldRef} visible={isTargeted || isDamaged}>
-          <sphereGeometry args={[1.25, 16, 16]} />
-          <meshBasicMaterial color={isTargeted ? '#ff3b5c' : '#dc2626'} transparent opacity={0.26} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <group ref={ring1Ref} />
-        <group ref={ring2Ref} />
-        {isTargeted && (
-          <mesh position={[0, 1.4, 0]}>
-            <octahedronGeometry args={[0.2, 0]} />
-            <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-          </mesh>
-        )}
-      </>
-    );
-  }
-
-  // KAMIKAZE: High-speed Aggressive Drone
-  if (archetype === 'KAMIKAZE') {
-    return (
-      <>
-        <ModelCraft modelKey="DRONE_SCOUT" scale={1.6} rotation={[0, Math.PI, 0]} position={[0, -0.05, 0]} />
-        <mesh ref={coreRef} visible={false}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-        </mesh>
-        <mesh ref={shieldRef} visible={isTargeted || isDamaged}>
-          <sphereGeometry args={[1.0, 16, 16]} />
-          <meshBasicMaterial color={isTargeted ? '#ff1e1e' : '#ff4400'} transparent opacity={0.25} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <group ref={ring1Ref} />
-        <group ref={ring2Ref} />
-        {isTargeted && (
-          <mesh position={[0, 1.2, 0]}>
-            <octahedronGeometry args={[0.16, 0]} />
-            <meshBasicMaterial color="#ff1e1e" wireframe toneMapped={false} />
-          </mesh>
-        )}
-      </>
-    );
-  }
-
-  // HEALER: Support Drone
-  if (archetype === 'HEALER') {
-    return (
-      <>
-        <ModelCraft modelKey="DRONE_SCOUT" scale={1.7} rotation={[0, Math.PI, 0]} position={[0, -0.05, 0]} />
-        <mesh ref={coreRef} visible={false}>
-          <sphereGeometry args={[0.2, 8, 8]} />
-        </mesh>
-        <mesh ref={shieldRef} visible={isTargeted || isDamaged}>
-          <sphereGeometry args={[1.05, 16, 16]} />
-          <meshBasicMaterial color={isTargeted ? '#ff3b5c' : '#10b981'} transparent opacity={0.24} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <group ref={ring1Ref} />
-        <group ref={ring2Ref} />
-        {isTargeted && (
-          <mesh position={[0, 1.25, 0]}>
-            <octahedronGeometry args={[0.16, 0]} />
-            <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
-          </mesh>
-        )}
-      </>
-    );
-  }
-
-  // Default: SCOUT (Primary Sci-Fi Stylized Recon Drone with glowing central eye)
   return (
     <>
-      <ModelCraft modelKey="DRONE_SCOUT" scale={1.8} rotation={[0, Math.PI, 0]} position={[0, -0.06, 0]} />
+      <ModelCraft
+        modelKey={cfg.key}
+        scale={cfg.scale}
+        rotation={[0, Math.PI, 0]}
+        position={[0, cfg.yOffset, 0]}
+      />
       <mesh ref={coreRef} visible={false}>
         <sphereGeometry args={[0.2, 8, 8]} />
       </mesh>
-      <mesh ref={shieldRef} visible={isTargeted || isDamaged}>
-        <sphereGeometry args={[1.05, 16, 16]} />
+      <mesh ref={shieldRef} visible={isTargeted || isDamaged || archetype === 'TACTICIAN'}>
+        <sphereGeometry args={[cfg.auraRadius, 16, 16]} />
         <meshBasicMaterial
-          color={isTargeted ? '#ff3b5c' : '#39ff14'}
+          color={isTargeted ? '#ff3b5c' : cfg.auraColor}
           transparent
-          opacity={0.25}
+          opacity={archetype === 'TACTICIAN' ? 0.3 : 0.24}
+          wireframe={archetype === 'TACTICIAN'}
           depthWrite={false}
           toneMapped={false}
         />
       </mesh>
+
+      {/* Cryo Beam Chill Frost Aura */}
+      {isChilled && (
+        <mesh>
+          <sphereGeometry args={[cfg.auraRadius + 0.14, 14, 14]} />
+          <meshBasicMaterial
+            color="#67e8f9"
+            wireframe
+            transparent
+            opacity={0.45}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
+
+      {/* Tactician Squad Shield Halo */}
+      {archetype === 'TACTICIAN' && (
+        <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -0.2, 0]}>
+          <ringGeometry args={[1.45, 1.65, 24]} />
+          <meshBasicMaterial
+            color="#38bdf8"
+            transparent
+            opacity={0.55}
+            side={THREE.DoubleSide}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
+
+      {/* Healer Emerald Support Halo + Healing Tether Beam */}
+      {archetype === 'HEALER' && (
+        <>
+          <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0.55, 0]}>
+            <torusGeometry args={[0.55, 0.04, 8, 20]} />
+            <meshBasicMaterial color="#10b981" toneMapped={false} />
+          </mesh>
+          <mesh ref={tetherRef} visible={false}>
+            <cylinderGeometry args={[0.045, 0.045, 1, 6]} />
+            <meshBasicMaterial
+              color="#34d399"
+              transparent
+              opacity={0.82}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </mesh>
+        </>
+      )}
+
+      {/* Sniper / Phantom Sniper Laser Sight Telegraph OR Artillery/Kamikaze Telegraph */}
+      {isSniperClass && (
+        <mesh ref={telegraphRef} visible={false} position={[0, 0, 14]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.025, 0.025, 28, 6]} />
+          <meshBasicMaterial
+            color="#fb7185"
+            transparent
+            opacity={0.85}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
+
+      {archetype === 'ARTILLERY' && (
+        <mesh ref={telegraphRef} visible={false} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[2.2, 2.8, 28]} />
+          <meshBasicMaterial
+            color="#f97316"
+            transparent
+            opacity={0.78}
+            side={THREE.DoubleSide}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
+
+      {archetype === 'KAMIKAZE' && (
+        <mesh ref={telegraphRef} visible={false}>
+          <sphereGeometry args={[1.35, 14, 14]} />
+          <meshBasicMaterial
+            color="#ff1e1e"
+            transparent
+            opacity={0.45}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
+
       <group ref={ring1Ref} />
       <group ref={ring2Ref} />
+
       {isTargeted && (
-        <mesh position={[0, 1.25, 0]}>
-          <octahedronGeometry args={[0.16, 0]} />
-          <meshBasicMaterial color="#ef4444" wireframe toneMapped={false} />
+        <mesh position={[0, 1.32, 0]}>
+          <octahedronGeometry args={[0.17, 0]} />
+          <meshBasicMaterial color={archetype === 'KAMIKAZE' ? '#ff1e1e' : '#ef4444'} wireframe toneMapped={false} />
         </mesh>
       )}
     </>

@@ -2,12 +2,13 @@ import { useEffect, useRef, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { SceneState } from '../../game/sceneState';
 import { useGameStore } from '../../game/gameState';
-import { GAME_CONFIG } from '../../game/config';
+import { ARENA_CENTER_Z, ARENA_MAX_RADIUS, GAME_CONFIG } from '../../game/config';
+import { WEAPON_SPECS } from '../../game/weaponSpecs';
 import type { MapBox } from '../../game/mapGenerator';
 import type { PowerId } from '../../game/powers';
-import type { WeaponArchetype } from '../../types/game';
+import type { Target, WeaponArchetype } from '../../types/game';
 import * as THREE from 'three';
-import { playSound } from '../../game/AudioSystem';
+import { audioSystem, playSound } from '../../game/AudioSystem';
 import { triggerHaptic } from '../../game/haptics';
 import { spawnCombatDrop } from '../../game/combatDrops';
 import { unlockAchievement } from '../../game/achievements';
@@ -70,6 +71,9 @@ const _rayDir = new THREE.Vector3();
 const _boxHitPoint = new THREE.Vector3();
 const _worldHitPos = new THREE.Vector3();
 const _bossPrevPos = new THREE.Vector3();
+const _homingDir = new THREE.Vector3();
+const _nodePos = new THREE.Vector3();
+const _splashPos = new THREE.Vector3();
 
 // Fire-time convergence & tracer helpers
 const _camDir = new THREE.Vector3();
@@ -106,6 +110,12 @@ interface PlayerProjectileSlot {
   pierceLeft: number;
   bouncesLeft: number;
   lastHitTargetId: string | null;
+  weapon: WeaponArchetype;
+  baseDamage: number;
+  splashRadius: number;
+  splashDamage: number;
+  chillSeconds: number;
+  homingStrength: number;
 }
 
 interface BossProjectileSlot {
@@ -143,6 +153,12 @@ export const Projectiles = () => {
       pierceLeft: 0,
       bouncesLeft: 0,
       lastHitTargetId: null,
+      weapon: 'PLASMA_RIFLE',
+      baseDamage: 1,
+      splashRadius: 0,
+      splashDamage: 0,
+      chillSeconds: 0,
+      homingStrength: 0,
     }))
   );
   const playerProjCursor = useRef(0);
@@ -158,6 +174,18 @@ export const Projectiles = () => {
   );
   const tracerCursor = useRef(0);
 
+  // Pooled Shockwave Rings Refs (declared BEFORE useEffect to satisfy React Compiler immutability rules)
+  const shockwaveMeshes = useRef<(THREE.Mesh | null)[]>([]);
+  const shockwaveSlots = useRef<ShockwaveSlot[]>(
+    Array.from({ length: MAX_SHOCKWAVES }, () => ({
+      active: false,
+      life: 0,
+      maxLife: 0.4,
+      maxRadius: 3,
+    }))
+  );
+  const shockwaveCursor = useRef(0);
+
   // Pooled Boss Projectiles Refs
   const bossProjMesh = useRef<THREE.InstancedMesh>(null);
   const bossProjSlots = useRef<BossProjectileSlot[]>(
@@ -172,7 +200,7 @@ export const Projectiles = () => {
   );
   const bossProjCursor = useRef(0);
 
-  // Initialize pooled tracer & shockwave meshes hidden once on mount (never via JSX props so re-renders never wipe active visuals)
+  // Initialize pooled tracer & shockwave meshes hidden once on mount
   useEffect(() => {
     for (let i = 0; i < MAX_TRACERS; i++) {
       const m = tracerMeshes.current[i];
@@ -186,7 +214,7 @@ export const Projectiles = () => {
 
   // Clear player & boss projectiles and tracers when leaving active gameplay
   useEffect(() => {
-    if (mode === 'MENU' || mode === 'LEVEL_MAP' || mode === 'GAMEOVER' || roundState !== 'PLAYING') {
+    if (mode === 'MENU' || mode === 'LEVEL_MAP' || mode === 'GAMEOVER' || mode === 'VICTORY' || roundState !== 'PLAYING') {
       SceneState.projectiles = [];
       for (const slot of playerProjSlots.current) {
         slot.active = false;
@@ -208,18 +236,6 @@ export const Projectiles = () => {
       }
     }
   }, [mode, roundState]);
-
-  // Pooled Shockwave Rings Refs (zero GC allocations)
-  const shockwaveMeshes = useRef<(THREE.Mesh | null)[]>([]);
-  const shockwaveSlots = useRef<ShockwaveSlot[]>(
-    Array.from({ length: MAX_SHOCKWAVES }, () => ({
-      active: false,
-      life: 0,
-      maxLife: 0.4,
-      maxRadius: 3,
-    }))
-  );
-  const shockwaveCursor = useRef(0);
 
   const spawnExplosion = (position: THREE.Vector3, countTotal = 30) => {
     let count = 0;
@@ -330,7 +346,7 @@ export const Projectiles = () => {
       const aimDist = Math.max(6, rawHitDist === Infinity ? 65 : rawHitDist);
       _aimPoint.copy(camera.position).addScaledVector(_camDir, aimDist);
 
-      // 2. Spawn from live 3D muzzle position, unless standing flush against an obstacle (prevent wall-poking)
+      // 2. Spawn from live 3D muzzle position, unless standing flush against an obstacle
       _startPos.copy(SceneState.muzzlePosition);
       const muzzleDist = camera.position.distanceTo(SceneState.muzzlePosition);
       if (muzzleDist > 0.001) {
@@ -348,32 +364,29 @@ export const Projectiles = () => {
 
       const customEvt = e as CustomEvent<{ ptz?: { pan: number; tilt: number; zoom: number }; weapon?: WeaponArchetype }>;
       const weapon = customEvt.detail?.weapon || storeState.selectedWeapon || 'PLASMA_RIFLE';
-      const isShotgun = weapon === 'SCATTER_SHOTGUN';
-      const isRailgun = weapon === 'HEAVY_RAILGUN';
-      const isMissiles = weapon === 'MICRO_MISSILES';
-      const isCryo = weapon === 'CRYO_BEAM';
+      const spec = WEAPON_SPECS[weapon] ?? WEAPON_SPECS.PLASMA_RIFLE;
 
-      const totalBolts = isShotgun
-        ? (5 + tripleStacks * 2)
-        : isMissiles
-          ? (3 + tripleStacks)
-          : isRailgun
-            ? 1
-            : isCryo
+      const totalBolts =
+        weapon === 'SCATTER_SHOTGUN'
+          ? spec.pellets + tripleStacks * 2
+          : weapon === 'MICRO_MISSILES'
+            ? spec.pellets + tripleStacks
+            : weapon === 'HEAVY_RAILGUN' || weapon === 'CRYO_BEAM'
               ? 1
-              : (1 + tripleStacks * 2);
+              : spec.pellets + tripleStacks * 2;
 
-      const effectiveSpeed = isRailgun ? speed * 1.8 : isShotgun ? speed * 0.95 : isMissiles ? speed * 1.15 : isCryo ? speed * 1.4 : speed;
-      const effectivePierce = isRailgun ? 99 : isCryo ? 2 : pierceStacks;
+      const effectiveSpeed = speed * spec.speedMult;
+      const effectivePierce = spec.pierce > 0 ? spec.pierce + pierceStacks : pierceStacks;
       const defaultPalette = getPlayerBoltPalette(activePowers);
-      const boltColor = isMissiles ? '#f97316' : isCryo ? '#38bdf8' : defaultPalette.bolt;
-      const tracerColor = isMissiles ? '#fdba74' : isCryo ? '#a5f3fc' : defaultPalette.tracer;
+      const boltColor = weapon === 'PLASMA_RIFLE' ? defaultPalette.bolt : spec.projectileColor;
+      const tracerColor = weapon === 'PLASMA_RIFLE' ? defaultPalette.tracer : spec.projectileColor;
+
       if (playerProjMatRef.current && lastBoltColorRef.current !== boltColor) {
         playerProjMatRef.current.color.set(boltColor);
         lastBoltColorRef.current = boltColor;
       }
 
-      const spreadStepRad = isShotgun ? THREE.MathUtils.degToRad(5.2) : isMissiles ? THREE.MathUtils.degToRad(3.6) : THREE.MathUtils.degToRad(2.8);
+      const spreadStepRad = THREE.MathUtils.degToRad(spec.spreadDeg > 0 ? spec.spreadDeg : 2.8);
       const halfSpread = (totalBolts - 1) / 2;
 
       const baseDir = _aimPoint.clone().sub(_startPos).normalize();
@@ -386,7 +399,6 @@ export const Projectiles = () => {
         _spreadQuat.setFromAxisAngle(_camUp, angleRad);
         _boltDir.copy(baseDir).applyQuaternion(_spreadQuat).normalize();
 
-        // Prioritize finding an inactive slot to prevent cutting off in-flight projectiles
         let idx = playerProjCursor.current;
         let attempts = 0;
         while (playerProjSlots.current[idx].active && attempts < MAX_PLAYER_PROJ) {
@@ -402,10 +414,15 @@ export const Projectiles = () => {
         slot.velocity.copy(_boltDir).multiplyScalar(effectiveSpeed);
         slot.age = 0;
         slot.pierceLeft = effectivePierce;
-        slot.bouncesLeft = isRailgun ? 0 : ricochetStacks;
+        slot.bouncesLeft = weapon === 'HEAVY_RAILGUN' ? 0 : ricochetStacks;
         slot.lastHitTargetId = null;
+        slot.weapon = weapon;
+        slot.baseDamage = spec.baseDamage;
+        slot.splashRadius = spec.splashRadius;
+        slot.splashDamage = spec.splashDamage;
+        slot.chillSeconds = spec.chillSeconds;
+        slot.homingStrength = spec.homingStrength;
 
-        // Immediately sync matrix at muzzle on frame 0 so there's zero spawn lag
         if (playerProjMesh.current) {
           dummy.position.copy(_startPos);
           setUnitYQuaternion(dummy.quaternion, _boltDir);
@@ -415,7 +432,6 @@ export const Projectiles = () => {
           matrixDirty = true;
         }
 
-        // Instant luminous laser tracer connecting barrel to target/aim point
         _tracerEnd.copy(_startPos).addScaledVector(_boltDir, tracerDist);
         spawnTracer(_startPos, _tracerEnd, tracerColor);
       }
@@ -424,12 +440,16 @@ export const Projectiles = () => {
         playerProjMesh.current.instanceMatrix.needsUpdate = true;
       }
 
-      if (isMissiles) {
-        playSound('missile');
-      } else {
-        playSound('shoot');
-      }
-      useGameStore.getState().addCameraShake(isMissiles ? 0.22 : 0.16);
+      audioSystem.playShootVariant(weapon);
+      const shakeAmt =
+        weapon === 'HEAVY_RAILGUN'
+          ? 0.28
+          : weapon === 'MICRO_MISSILES'
+            ? 0.22
+            : weapon === 'SCATTER_SHOTGUN'
+              ? 0.2
+              : 0.14;
+      useGameStore.getState().addCameraShake(shakeAmt);
     };
 
     const handleBossFire = (e: Event) => {
@@ -461,6 +481,131 @@ export const Projectiles = () => {
     if (storeState.isPaused) return;
 
     const dt = Math.min(delta, 0.05);
+
+    const resolveTargetKill = (killed: Target, empStacks: number) => {
+      killed.active = false;
+      playSound('destroy');
+      storeState.addCameraShake(killed.isBoss ? 0.8 : killed.isGenerator ? 0.5 : 0.35);
+
+      const deathPos = _targetCenter.set(killed.position[0], killed.position[1], killed.position[2]);
+      spawnShockwave(
+        deathPos,
+        killed.isBoss ? 14 : killed.isGenerator ? 5.5 : 3.2 * Math.max(0.7, killed.scale),
+        killed.isBoss ? '#ff2a55' : killed.isGenerator ? '#22d3ee' : '#fb923c',
+        killed.isBoss ? 0.7 : 0.38
+      );
+
+      const distFromCamera = SceneState.playerPosition.distanceTo(deathPos);
+      const distMultiplier = Math.max(1, distFromCamera / 20);
+      const finalPoints = Math.round(killed.points * distMultiplier);
+
+      storeState.registerHit(finalPoints);
+      SceneState.onTargetDestroyed(killed.id);
+
+      if (killed.isBoss) {
+        triggerHaptic('bossDeath');
+        spawnCombatDrop(deathPos, 'SHIELD');
+        spawnCombatDrop(deathPos, 'AMMO');
+        spawnCombatDrop(deathPos, 'NANITE');
+      } else if (killed.isCrate) {
+        playSound('crate_break');
+        spawnCombatDrop(deathPos, Math.random() > 0.5 ? 'AMMO' : 'NANITE');
+      } else if (Math.random() < 0.65) {
+        spawnCombatDrop(deathPos);
+      }
+
+      let generatorDestroyed = Boolean(killed.isGenerator);
+
+      if (empStacks > 0) {
+        const empRadius = 10 + (empStacks - 1) * 4;
+        spawnShockwave(deathPos, empRadius * 0.9, '#22d3ee', 0.55);
+
+        const blastOriginX = killed.position[0];
+        const blastOriginY = killed.position[1];
+        const blastOriginZ = killed.position[2];
+
+        for (const other of SceneState.targets) {
+          if (!other.active || other.id === killed.id) continue;
+          const dx = other.position[0] - blastOriginX;
+          const dy = other.position[1] - blastOriginY;
+          const dz = other.position[2] - blastOriginZ;
+          if (dx * dx + dy * dy + dz * dz <= empRadius * empRadius) {
+            if (other.isBoss) {
+              const otherShielded = SceneState.targets.some((t) => t.active && t.isGenerator);
+              if (!otherShielded) {
+                other.health = Math.max(1, other.health - 5 * empStacks);
+                _hitPos.set(other.position[0], other.position[1], other.position[2]);
+                spawnExplosion(_hitPos, 15);
+                SceneState.onTargetHit(other.id, other.health);
+              }
+            } else {
+              other.active = false;
+              other.health = 0;
+              if (other.isGenerator) generatorDestroyed = true;
+              _hitPos.set(other.position[0], other.position[1], other.position[2]);
+              spawnExplosion(_hitPos);
+              spawnShockwave(_hitPos, other.isGenerator ? 5.5 : 2.5, '#22d3ee', 0.35);
+              const otherDist = SceneState.playerPosition.distanceTo(_hitPos);
+              const otherPts = Math.round(other.points * Math.max(1, otherDist / 20));
+              storeState.registerHit(otherPts);
+              SceneState.onTargetDestroyed(other.id);
+            }
+          }
+        }
+      }
+
+      if (generatorDestroyed) {
+        const remainingGens = SceneState.targets.filter((t) => t.active && t.isGenerator).length;
+        const prevBoss = useGameStore.getState().bossInfo;
+        if (prevBoss) {
+          useGameStore.getState().setBossInfo({
+            ...prevBoss,
+            shielded: remainingGens > 0,
+            generatorsRemaining: remainingGens,
+          });
+        }
+        if (remainingGens === 0) {
+          const activeBoss = SceneState.targets.find((t) => t.active && t.isBoss);
+          if (activeBoss) {
+            _targetCenter.set(activeBoss.position[0], activeBoss.position[1], activeBoss.position[2]);
+            spawnShockwave(_targetCenter, 12, '#22d3ee', 0.65);
+          }
+          playSound('destroy');
+        }
+      }
+    };
+
+    const applySplashExplosion = (
+      origin: THREE.Vector3,
+      radius: number,
+      splashDmg: number,
+      colorHex: string,
+      excludeTargetId: string | null,
+      empStacks: number
+    ) => {
+      spawnShockwave(origin, radius, colorHex, 0.42);
+      spawnExplosion(origin, 24);
+      const bossHasShield = SceneState.targets.some((t) => t.active && t.isGenerator);
+
+      for (const other of SceneState.targets) {
+        if (!other.active || other.id === excludeTargetId) continue;
+        const dx = other.position[0] - origin.x;
+        const dy = other.position[1] - origin.y;
+        const dz = other.position[2] - origin.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d <= radius + other.scale * 0.5) {
+          if (other.isBoss && bossHasShield) continue;
+          const falloff = Math.max(0.5, 1 - d / (radius * 1.4));
+          const dmg = Math.max(1, Math.round(splashDmg * falloff));
+          other.health -= dmg;
+          if (other.health <= 0) {
+            resolveTargetKill(other, empStacks);
+          } else {
+            SceneState.onTargetHit(other.id, other.health);
+          }
+        }
+      }
+    };
 
     // 1. Update Instant Laser Tracer Fade
     for (let i = 0; i < MAX_TRACERS; i++) {
@@ -529,7 +674,7 @@ export const Projectiles = () => {
       particlesMesh.current.instanceMatrix.needsUpdate = true;
     }
 
-    // 4. Update Boss Attack Projectiles (blocked by cover/walls/floor!)
+    // 4. Update Boss Attack Projectiles
     syncBossPoolLength(bossProjSlots.current);
     let bossProjUpdated = false;
     for (let i = 0; i < MAX_BOSS_PROJ; i++) {
@@ -603,7 +748,7 @@ export const Projectiles = () => {
       }
 
       _lineSegment.closestPointToPoint(SceneState.playerPosition, true, _closestPoint);
-      if (_closestPoint.distanceTo(SceneState.playerPosition) <= 1.25) {
+      if (_closestPoint.distanceTo(SceneState.playerPosition) <= 2.2) {
         bp.active = false;
         dummy.quaternion.identity();
         dummy.scale.setScalar(0);
@@ -657,6 +802,37 @@ export const Projectiles = () => {
         continue;
       }
 
+      // Soft homing for MICRO_MISSILES
+      if (proj.homingStrength > 0 && SceneState.targets.length > 0) {
+        const curSpeed = proj.velocity.length();
+        if (curSpeed > 0.1) {
+          _projDir.copy(proj.velocity).divideScalar(curSpeed);
+          let bestTarget: Target | null = null;
+          let bestScore = -Infinity;
+          for (const t of SceneState.targets) {
+            if (!t.active) continue;
+            _targetCenter.set(t.position[0], t.position[1], t.position[2]);
+            _homingDir.subVectors(_targetCenter, proj.position);
+            const dist = _homingDir.length();
+            if (dist < 0.8 || dist > 48) continue;
+            _homingDir.divideScalar(dist);
+            const dot = _projDir.dot(_homingDir);
+            if (dot < 0.45) continue;
+            const score = dot * 40 - dist * 0.6;
+            if (score > bestScore) {
+              bestScore = score;
+              bestTarget = t;
+            }
+          }
+          if (bestTarget) {
+            _targetCenter.set(bestTarget.position[0], bestTarget.position[1], bestTarget.position[2]);
+            _homingDir.subVectors(_targetCenter, proj.position).normalize();
+            _projDir.lerp(_homingDir, Math.min(1, dt * proj.homingStrength * 9.5)).normalize();
+            proj.velocity.copy(_projDir).multiplyScalar(curSpeed);
+          }
+        }
+      }
+
       _prevPos.copy(proj.position);
       proj.position.addScaledVector(proj.velocity, dt);
       proj.age += dt;
@@ -696,8 +872,8 @@ export const Projectiles = () => {
           }
         }
 
-        // Outer hangar perimeter wall
-        if (Math.hypot(proj.position.x, proj.position.z + 10) >= 62) {
+        // Outer arena perimeter wall
+        if (Math.hypot(proj.position.x, proj.position.z - ARENA_CENTER_Z) >= ARENA_MAX_RADIUS + 4) {
           if (segLen < closestWorldDist) {
             closestWorldDist = segLen;
             _worldHitPos.copy(proj.position);
@@ -721,8 +897,25 @@ export const Projectiles = () => {
         }
       }
 
+      // Check Interactive Nodes (BARREL / RELAY) along segment
+      let closestNode: (typeof SceneState.interactiveNodes)[0] | null = null;
+      let closestNodeDist = Infinity;
+      for (const node of SceneState.interactiveNodes) {
+        if (node.activated || (node.kind !== 'BARREL' && node.kind !== 'RELAY')) continue;
+        _nodePos.set(node.pos[0], node.pos[1] + 0.8, node.pos[2]);
+        _lineSegment.closestPointToPoint(_nodePos, true, _closestPoint);
+        if (_closestPoint.distanceTo(_nodePos) <= 1.35 + effectiveProjRadius) {
+          const d = _prevPos.distanceTo(_closestPoint);
+          if (d < closestNodeDist) {
+            closestNodeDist = d;
+            closestNode = node;
+            _splashPos.copy(_nodePos);
+          }
+        }
+      }
+
       // Find closest target hit along segment
-      let closestTarget = null;
+      let closestTarget: Target | null = null;
       let closestTargetDist = Infinity;
 
       for (const target of SceneState.targets) {
@@ -742,6 +935,29 @@ export const Projectiles = () => {
             _hitPos.copy(_closestPoint);
           }
         }
+      }
+
+      // Resolve Interactive Node Hit (BARREL 8m AoE explosion / RELAY activation)
+      if (closestNode && closestNodeDist <= closestWorldDist && closestNodeDist <= closestTargetDist) {
+        closestNode.activated = true;
+        if (proj.pierceLeft <= 0) {
+          proj.active = false;
+          dummy.scale.setScalar(0);
+          dummy.updateMatrix();
+          playerProjMesh.current?.setMatrixAt(i, dummy.matrix);
+          proj.hiddenSynced = true;
+          playerProjUpdated = true;
+        }
+        if (closestNode.kind === 'BARREL') {
+          playSound('destroy');
+          storeState.addCameraShake(0.5);
+          applySplashExplosion(_splashPos, 8.0, 14, '#fb923c', null, currentEmpStacks);
+        } else if (closestNode.kind === 'RELAY') {
+          storeState.recordRelayActivation(closestNode.id);
+          storeState.grantShieldPickup(35);
+          spawnShockwave(_splashPos, 4.0, '#22d3ee', 0.45);
+        }
+        continue;
       }
 
       // Resolve whichever impact occurred first (target vs solid obstacle)
@@ -771,122 +987,65 @@ export const Projectiles = () => {
         }
 
         if (bossHasShield) {
-          // Shielded Boss deflects incoming fire until all generators are destroyed
           playSound('zoom');
           spawnShockwave(_hitPos, 2.4, '#22d3ee', 0.3);
           spawnExplosion(_hitPos, 10);
         } else {
-          const baseDmg = GAME_CONFIG.projectile.damage + currentHeavyDamage;
+          const baseDmg = proj.baseDamage + currentHeavyDamage;
+          const isAlreadyChilled = (closestTarget.chillTimer ?? 0) > 0;
+          const shredBaseDmg = isAlreadyChilled ? Math.ceil(baseDmg * 1.25) : baseDmg;
+
+          if (proj.chillSeconds > 0) {
+            closestTarget.chillTimer = Math.max(closestTarget.chillTimer ?? 0, proj.chillSeconds);
+          }
+
           const impactDistToCenter = _hitPos.distanceTo(_targetCenter);
           const isWeakpointHit = impactDistToCenter < closestTarget.scale * 0.42;
+          const isBossVulnerable = Boolean(
+            closestTarget.isBoss &&
+            closestTarget.bossVulnerableUntil &&
+            performance.now() < closestTarget.bossVulnerableUntil
+          );
           const critChance = Math.min(1, currentCritStacks * 0.25);
           const isAutoLockCrit = currentAutoLockStacks >= 3;
-          const isCrit = isWeakpointHit || isAutoLockCrit || (critChance > 0 && Math.random() < critChance);
-          const finalDmg = isCrit ? Math.ceil(baseDmg * 2.5) : baseDmg;
+          const isCrit =
+            isWeakpointHit ||
+            isBossVulnerable ||
+            isAutoLockCrit ||
+            (critChance > 0 && Math.random() < critChance);
+
+          const critMult = isWeakpointHit || isAutoLockCrit ? 2.5 : isBossVulnerable ? 1.75 : 2.5;
+          const finalDmg = isCrit ? Math.ceil(shredBaseDmg * critMult) : shredBaseDmg;
 
           closestTarget.health -= finalDmg;
           playSound('hit');
           spawnExplosion(_hitPos);
+
+          if (proj.chillSeconds > 0) {
+            spawnShockwave(_hitPos, 1.6, '#67e8f9', 0.22);
+          }
+
           if (isCrit) {
             triggerHaptic('crit');
             unlockAchievement('CRITICAL_STRIKE');
-            spawnShockwave(_hitPos, 2.6, '#facc15', 0.25);
+            storeState.updateChallengeProgress('crits', 1, 'add');
+            spawnShockwave(_hitPos, isBossVulnerable ? 3.4 : 2.6, '#facc15', 0.25);
             speakTacticalCue('critical_hit');
           }
 
-          if (closestTarget.health <= 0) {
-            closestTarget.active = false;
-            playSound('destroy');
-            storeState.addCameraShake(closestTarget.isBoss ? 0.8 : closestTarget.isGenerator ? 0.5 : 0.35);
-
-            spawnShockwave(
+          if (proj.splashRadius > 0) {
+            applySplashExplosion(
               _hitPos,
-              closestTarget.isBoss ? 14 : closestTarget.isGenerator ? 5.5 : 3.2 * Math.max(0.7, closestTarget.scale),
-              closestTarget.isBoss ? '#ff2a55' : closestTarget.isGenerator ? '#22d3ee' : '#fb923c',
-              closestTarget.isBoss ? 0.7 : 0.38
+              proj.splashRadius,
+              proj.splashDamage + Math.floor(currentHeavyDamage * 0.5),
+              '#f43f5e',
+              closestTarget.id,
+              currentEmpStacks
             );
+          }
 
-            _targetCenter.set(closestTarget.position[0], closestTarget.position[1], closestTarget.position[2]);
-            const distFromCamera = SceneState.playerPosition.distanceTo(_targetCenter);
-            const distMultiplier = Math.max(1, distFromCamera / 20);
-            const finalPoints = Math.round(closestTarget.points * distMultiplier);
-
-            storeState.registerHit(finalPoints);
-            SceneState.onTargetDestroyed(closestTarget.id);
-
-            // Spawn Drops on Target Death
-            if (closestTarget.isBoss) {
-              triggerHaptic('bossDeath');
-              spawnCombatDrop(_targetCenter, 'SHIELD');
-              spawnCombatDrop(_targetCenter, 'AMMO');
-              spawnCombatDrop(_targetCenter, 'NANITE');
-            } else if (closestTarget.isCrate) {
-              playSound('crate_break');
-              spawnCombatDrop(_targetCenter, Math.random() > 0.5 ? 'AMMO' : 'NANITE');
-            } else if (Math.random() < 0.65) {
-              spawnCombatDrop(_targetCenter);
-            }
-
-            let generatorDestroyed = Boolean(closestTarget.isGenerator);
-
-            // EMP_BLAST Power
-            if (currentEmpStacks > 0) {
-              const empRadius = 10 + (currentEmpStacks - 1) * 4;
-              spawnShockwave(_targetCenter, empRadius * 0.9, '#22d3ee', 0.55);
-
-              const blastOriginX = closestTarget.position[0];
-              const blastOriginY = closestTarget.position[1];
-              const blastOriginZ = closestTarget.position[2];
-
-              for (const other of SceneState.targets) {
-                if (!other.active || other.id === closestTarget.id) continue;
-                const dx = other.position[0] - blastOriginX;
-                const dy = other.position[1] - blastOriginY;
-                const dz = other.position[2] - blastOriginZ;
-                if (dx * dx + dy * dy + dz * dz <= empRadius * empRadius) {
-                  if (other.isBoss) {
-                    const otherShielded = SceneState.targets.some((t) => t.active && t.isGenerator);
-                    if (!otherShielded) {
-                      other.health = Math.max(1, other.health - 5 * currentEmpStacks);
-                      _hitPos.set(other.position[0], other.position[1], other.position[2]);
-                      spawnExplosion(_hitPos, 15);
-                      SceneState.onTargetHit(other.id, other.health);
-                    }
-                  } else {
-                    other.active = false;
-                    other.health = 0;
-                    if (other.isGenerator) generatorDestroyed = true;
-                    _hitPos.set(other.position[0], other.position[1], other.position[2]);
-                    spawnExplosion(_hitPos);
-                    spawnShockwave(_hitPos, other.isGenerator ? 5.5 : 2.5, '#22d3ee', 0.35);
-                    const otherDist = SceneState.playerPosition.distanceTo(_hitPos);
-                    const otherPts = Math.round(other.points * Math.max(1, otherDist / 20));
-                    storeState.registerHit(otherPts);
-                    SceneState.onTargetDestroyed(other.id);
-                  }
-                }
-              }
-            }
-
-            if (generatorDestroyed) {
-              const remainingGens = SceneState.targets.filter((t) => t.active && t.isGenerator).length;
-              const prevBoss = useGameStore.getState().bossInfo;
-              if (prevBoss) {
-                useGameStore.getState().setBossInfo({
-                  ...prevBoss,
-                  shielded: remainingGens > 0,
-                  generatorsRemaining: remainingGens,
-                });
-              }
-              if (remainingGens === 0) {
-                const activeBoss = SceneState.targets.find((t) => t.active && t.isBoss);
-                if (activeBoss) {
-                  _targetCenter.set(activeBoss.position[0], activeBoss.position[1], activeBoss.position[2]);
-                  spawnShockwave(_targetCenter, 12, '#22d3ee', 0.65);
-                }
-                playSound('destroy');
-              }
-            }
+          if (closestTarget.health <= 0) {
+            resolveTargetKill(closestTarget, currentEmpStacks);
           } else {
             SceneState.onTargetHit(closestTarget.id, closestTarget.health);
           }
@@ -897,7 +1056,7 @@ export const Projectiles = () => {
             proj.velocity.y = Math.abs(proj.velocity.y);
           } else if (hitWorldType === 'perimeter') {
             let nx = -_worldHitPos.x;
-            let nz = -(_worldHitPos.z + 10);
+            let nz = -(_worldHitPos.z - ARENA_CENTER_Z);
             const len = Math.hypot(nx, nz) || 1;
             nx /= len;
             nz /= len;
@@ -946,6 +1105,16 @@ export const Projectiles = () => {
           spawnExplosion(_worldHitPos);
           spawnShockwave(_worldHitPos, 1.1, '#38bdf8', 0.4);
           playSound('hit');
+          if (proj.splashRadius > 0) {
+            applySplashExplosion(
+              _worldHitPos,
+              proj.splashRadius,
+              proj.splashDamage + Math.floor(currentHeavyDamage * 0.5),
+              '#f43f5e',
+              null,
+              currentEmpStacks
+            );
+          }
           if (currentTripleStacks === 0) {
             storeState.resetCombo();
           }

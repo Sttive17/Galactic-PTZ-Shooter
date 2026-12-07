@@ -119,8 +119,8 @@ export const PTZCamera = () => {
       return;
     }
 
-    // Cinematic 360° galactic orbit camera when browsing Menu or Level Map
-    if (mode === 'MENU' || mode === 'LEVEL_MAP') {
+    // Cinematic 360° galactic orbit camera when browsing Menu, Level Map, or Victory screen
+    if (mode === 'MENU' || mode === 'LEVEL_MAP' || mode === 'VICTORY') {
       const t = state.clock.elapsedTime;
       const angle = t * 0.12;
       const radius = 28;

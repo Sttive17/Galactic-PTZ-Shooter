@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Target, EnemyArchetype, BossStyle } from '../../types/game';
 import { SceneState } from '../../game/sceneState';
+import { ARENA_CENTER_Z, ARENA_MAX_RADIUS } from '../../game/config';
 import {
   useGameStore,
   isBossRound,
@@ -12,11 +13,19 @@ import {
 } from '../../game/gameState';
 import { BossVisual, DroneVisual } from './EnemyVisuals';
 import { usePreloadedModel } from '../../game/modelLoader';
-import { playSound } from '../../game/AudioSystem';
+import { audioSystem, playSound } from '../../game/AudioSystem';
 import { triggerHaptic } from '../../game/haptics';
 import * as THREE from 'three';
 
 type BossTier = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+function findSceneTarget(id: string): Target | undefined {
+  const list = SceneState.targets;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].id === id) return list[i];
+  }
+  return undefined;
+}
 
 interface BossConfig {
   tier: BossTier;
@@ -133,6 +142,8 @@ const _losOrigin = new THREE.Vector3();
 const _losDir = new THREE.Vector3();
 const _losHit = new THREE.Vector3();
 const _losRay = new THREE.Ray();
+const _healVec = new THREE.Vector3();
+const _healMid = new THREE.Vector3();
 
 function hasLineOfSight(
   ox: number,
@@ -226,22 +237,32 @@ function getSafeSpawnPosition(x: number, y: number, z: number): [number, number,
   return [x, Math.min(24, safeY), z];
 }
 
-const GeneratorMesh = ({ target }: { target: Target }) => {
+interface GeneratorMeshProps {
+  targetId: string;
+  initialPosition: [number, number, number];
+  scale: number;
+  health: number;
+  maxHealth: number;
+}
+
+const GeneratorMesh = ({ targetId, initialPosition, scale, health, maxHealth }: GeneratorMeshProps) => {
   const groupRef = useRef<THREE.Group>(null);
   const crystalRef = useRef<THREE.Mesh>(null);
   const ring1Ref = useRef<THREE.Mesh>(null);
   const ring2Ref = useRef<THREE.Mesh>(null);
-  const [baseY] = useState(target.position[1]);
+  const [baseY] = useState(initialPosition[1]);
   const [phase] = useState(() => Math.random() * Math.PI * 2);
 
   const currentTargetId = useGameStore((state) => state.currentTarget?.id);
-  const isTargeted = currentTargetId === target.id;
-  const isDamaged = target.health < target.maxHealth;
+  const isTargeted = currentTargetId === targetId;
+  const isDamaged = health < maxHealth;
 
   useFrame((state, delta) => {
     if (!groupRef.current) return;
     const gameState = useGameStore.getState();
     if (gameState.isPaused || gameState.roundState !== 'PLAYING') return;
+    const target = findSceneTarget(targetId);
+    if (!target || !target.active) return;
 
     const t = state.clock.elapsedTime + phase;
     const y = baseY + Math.sin(t * 2.2) * 0.45;
@@ -266,7 +287,7 @@ const GeneratorMesh = ({ target }: { target: Target }) => {
   const genModel = usePreloadedModel('POWER_GENERATOR');
 
   return (
-    <group ref={groupRef} position={target.position} scale={target.scale}>
+    <group ref={groupRef} position={initialPosition} scale={scale}>
       {/* 3D Sci-Fi Power Generator Chassis */}
       {genModel && (
         <primitive object={genModel} scale={[0.32, 0.32, 0.32]} position={[0, -0.35, 0]} />
@@ -305,24 +326,34 @@ const GeneratorMesh = ({ target }: { target: Target }) => {
   );
 };
 
-const CrateMesh = ({ target }: { target: Target }) => {
+interface CrateMeshProps {
+  targetId: string;
+  initialPosition: [number, number, number];
+  scale: number;
+  health: number;
+  maxHealth: number;
+}
+
+const CrateMesh = ({ targetId, initialPosition, scale, health, maxHealth }: CrateMeshProps) => {
   const groupRef = useRef<THREE.Group>(null);
   const crateModel = usePreloadedModel('SCIFI_CRATE');
   const currentTargetId = useGameStore((state) => state.currentTarget?.id);
-  const isTargeted = currentTargetId === target.id;
-  const isDamaged = target.health < target.maxHealth;
+  const isTargeted = currentTargetId === targetId;
+  const isDamaged = health < maxHealth;
 
   useFrame((state) => {
     if (!groupRef.current) return;
+    const target = findSceneTarget(targetId);
+    const pos = target ? target.position : initialPosition;
     const t = state.clock.elapsedTime;
-    groupRef.current.position.set(target.position[0], target.position[1] + Math.sin(t * 2) * 0.05, target.position[2]);
+    groupRef.current.position.set(pos[0], pos[1] + Math.sin(t * 2) * 0.05, pos[2]);
     groupRef.current.rotation.y = Math.sin(t * 0.4) * 0.15;
   });
 
   const glowColor = isTargeted ? '#ef4444' : isDamaged ? '#f59e0b' : '#38bdf8';
 
   return (
-    <group ref={groupRef} position={target.position} scale={target.scale}>
+    <group ref={groupRef} position={initialPosition} scale={scale}>
       {crateModel ? (
         <primitive object={crateModel} scale={[0.85, 0.85, 0.85]} />
       ) : (
@@ -340,12 +371,34 @@ const CrateMesh = ({ target }: { target: Target }) => {
   );
 };
 
-const BossMesh = ({ target, currentRound }: { target: Target; currentRound: number }) => {
+interface BossMeshProps {
+  targetId: string;
+  initialPosition: [number, number, number];
+  scale: number;
+  bossTier?: BossTier;
+  bossStyle?: BossStyle;
+  initialHealth: number;
+  currentRound: number;
+  onSummonEscorts: (escorts: Target[]) => void;
+}
+
+const BossMesh = ({
+  targetId,
+  initialPosition,
+  scale,
+  bossTier,
+  bossStyle,
+  initialHealth,
+  currentRound,
+  onSummonEscorts,
+}: BossMeshProps) => {
   const groupRef = useRef<THREE.Group>(null);
   const coreRef = useRef<THREE.Mesh>(null);
   const ring1Ref = useRef<THREE.Mesh>(null);
   const ring2Ref = useRef<THREE.Mesh>(null);
   const ring3Ref = useRef<THREE.Mesh>(null);
+  const telegraphRingRef = useRef<THREE.Mesh>(null);
+  const telegraphBeamRef = useRef<THREE.Mesh>(null);
   const patrolTimeRef = useRef(0);
   const attackTimerRef = useRef(0.8);
   const cycleRef = useRef(0);
@@ -353,34 +406,134 @@ const BossMesh = ({ target, currentRound }: { target: Target; currentRound: numb
   const blinkTimerRef = useRef(3.2);
   const blinkAnchorRef = useRef<[number, number, number]>([0, 14, -30]);
   const spiralStepRef = useRef(0);
-  const prevHealthRef = useRef(target.health);
+  const prevHealthRef = useRef(initialHealth);
   const evadeTimerRef = useRef(0);
   const evadeCooldownRef = useRef(0);
   const evadeDirRef = useRef<1 | -1>(1);
   const losClimbRef = useRef(0);
 
+  // Multi-phase & telegraph state
+  const phaseRef = useRef<1 | 2 | 3>(1);
+  const [bossPhaseState, setBossPhaseState] = useState<1 | 2 | 3>(1);
+  const [isVulnerableState, setIsVulnerableState] = useState(false);
+  const [isChilledState, setIsChilledState] = useState(false);
+  const overheatCycleRef = useRef(7.5);
+  const telegraphCooldownRef = useRef(6.5);
+  const telegraphActiveTimerRef = useRef(0);
+  const telegraphKindRef = useRef<'NOVA' | 'LASER_SWEEP'>('NOVA');
+
   const currentTargetId = useGameStore((state) => state.currentTarget?.id);
   const isShielded = useGameStore((state) => state.bossInfo?.shielded ?? false);
   const mode = useGameStore((state) => state.mode);
   const isWaveMode = mode === 'TRAINING';
-  const isTargeted = currentTargetId === target.id;
+  const isTargeted = currentTargetId === targetId;
   const bossIndex = isWaveMode ? Math.max(1, Math.floor(currentRound / 3)) : Math.max(1, Math.floor(currentRound / 5));
-  const tier = target.bossTier || (isWaveMode ? getTrainingBossCounts(currentRound).tier : getBossTierForRound(currentRound));
+  const tier = bossTier || (isWaveMode ? getTrainingBossCounts(currentRound).tier : getBossTierForRound(currentRound));
   const config = BOSS_CONFIGS[tier];
 
   useFrame((_state, delta) => {
     if (!groupRef.current) return;
     const gameState = useGameStore.getState();
-    if (gameState.isPaused || gameState.roundState !== 'PLAYING') return;
+    if (gameState.isPaused || gameState.roundState !== 'PLAYING' || gameState.cinematicState !== 'NONE') return;
+
+    const target = findSceneTarget(targetId);
+    if (!target || !target.active) return;
+
+    const rawDelta = Math.min(delta, 0.05);
+    if ((target.chillTimer ?? 0) > 0) {
+      target.chillTimer = Math.max(0, (target.chillTimer ?? 0) - rawDelta);
+    }
+    const isChilledNow = (target.chillTimer ?? 0) > 0;
+    if (isChilledNow !== isChilledState) {
+      setIsChilledState(isChilledNow);
+    }
 
     const slowStacks = gameState.activePowers.SLOW_MO_DRONES || 0;
-    const slowMult = Math.max(0.35, 1 - slowStacks * 0.25);
-    const moveDelta = Math.min(delta, 0.05) * slowMult;
+    const chillMult = isChilledNow ? 0.55 : 1.0;
+    const slowMult = Math.max(0.35, 1 - slowStacks * 0.25) * chillMult;
+    const moveDelta = rawDelta * slowMult;
 
     patrolTimeRef.current += moveDelta;
     const t = patrolTimeRef.current;
-    const style = target.bossStyle || config.style;
+    const style = bossStyle || target.bossStyle || config.style;
     const shieldBroken = !gameState.bossInfo?.shielded;
+
+    // Multi-Phase Transitions (Phase 1: 100-66%, Phase 2: 66-33%, Phase 3: <33%)
+    const hpRatio = target.health / Math.max(1, target.maxHealth);
+    const nextPhase: 1 | 2 | 3 = hpRatio <= 0.33 ? 3 : hpRatio <= 0.66 ? 2 : 1;
+    if (nextPhase > phaseRef.current) {
+      const prevPhase = phaseRef.current;
+      phaseRef.current = nextPhase;
+      target.bossPhase = nextPhase;
+      setBossPhaseState(nextPhase);
+      audioSystem.playBossPhaseShift();
+      gameState.addCameraShake(nextPhase === 3 ? 0.75 : 0.55);
+
+      if (prevPhase === 1 && nextPhase >= 2) {
+        // Phase 2: Summon 2 flanker/swarmer escorts
+        const stamp = Date.now();
+        const summoned: Target[] = [0, 1].map((idx) => {
+          const ang = idx === 0 ? -0.9 : 0.9;
+          const sx = target.position[0] + Math.sin(ang) * 10;
+          const sz = Math.max(-ARENA_MAX_RADIUS + 14, target.position[2] + Math.cos(ang) * 8);
+          const pos = getSafeSpawnPosition(sx, 10, sz);
+          const arch: EnemyArchetype = idx === 0 ? 'FLANKER' : 'SWARMER';
+          return {
+            id: `escort-${stamp}-${idx}`,
+            position: pos,
+            scale: 0.95,
+            health: isWaveMode ? 2 : 1,
+            maxHealth: isWaveMode ? 2 : 1,
+            points: 180,
+            active: true,
+            canShoot: true,
+            enemyType: arch,
+            flankAngle: idx * Math.PI,
+            flankDir: idx === 0 ? 1 : -1,
+            velocity: [(idx === 0 ? -1 : 1) * 8, 2, 0],
+          };
+        });
+        onSummonEscorts(summoned);
+      }
+
+      if (nextPhase === 3) {
+        // Trigger immediate initial Overheat Vulnerability Window on Phase 3 entry
+        target.bossVulnerableUntil = performance.now() + 4200;
+        overheatCycleRef.current = 10.0;
+      }
+
+      const prevBoss = gameState.bossInfo;
+      if (prevBoss) {
+        gameState.setBossInfo({
+          ...prevBoss,
+          phase: nextPhase,
+          vulnerable: Boolean(target.bossVulnerableUntil && performance.now() < target.bossVulnerableUntil),
+        });
+      }
+    }
+
+    // Phase 3 Overheat Vulnerability Window Cycle
+    if (phaseRef.current === 3) {
+      overheatCycleRef.current -= rawDelta;
+      if (overheatCycleRef.current <= 0) {
+        overheatCycleRef.current = 10.0;
+        target.bossVulnerableUntil = performance.now() + 4200;
+      }
+    }
+    const isVulnerableNow = Boolean(
+      target.bossVulnerableUntil && performance.now() < target.bossVulnerableUntil
+    );
+    if (isVulnerableNow !== isVulnerableState) {
+      setIsVulnerableState(isVulnerableNow);
+      const prevBoss = useGameStore.getState().bossInfo;
+      if (prevBoss) {
+        useGameStore.getState().setBossInfo({
+          ...prevBoss,
+          phase: phaseRef.current,
+          vulnerable: isVulnerableNow,
+        });
+      }
+    }
 
     // Reactive lateral evasion burst when boss takes rapid hits
     const tookDamage = target.health < prevHealthRef.current;
@@ -395,7 +548,7 @@ const BossMesh = ({ target, currentRound }: { target: Target; currentRound: numb
       evadeDirRef.current = Math.random() > 0.5 ? 1 : -1;
     }
 
-    // 1. Movement & Teleportation per Boss Style
+    // 1. Movement & Teleportation per Boss Style (using expanded ARENA_MAX_RADIUS)
     let x = 0;
     let y = 12;
     let z = -32;
@@ -405,20 +558,21 @@ const BossMesh = ({ target, currentRound }: { target: Target; currentRound: numb
       style === 'HYBRID_SHIELD_BLINK' ||
       (style === 'OMEGA_HYBRID' && shieldBroken);
 
+    const bossOrbitMaxRad = ARENA_MAX_RADIUS - 14;
     if (usesBlink) {
       blinkTimerRef.current -= moveDelta;
       if (blinkTimerRef.current <= 0) {
         blinkTimerRef.current =
           style === 'PHANTOM_BLINK' ? 3.8 : style === 'HYBRID_SHIELD_BLINK' ? (shieldBroken ? 3.2 : 4.4) : 3.6;
         const ang = Math.random() * Math.PI * 2;
-        const rad = 22 + Math.random() * 12;
+        const rad = 24 + Math.random() * 14;
         let bx = SceneState.playerPosition.x + Math.cos(ang) * rad;
         let bz = SceneState.playerPosition.z + Math.sin(ang) * rad;
-        const relZ = bz + 10;
+        const relZ = bz - ARENA_CENTER_Z;
         const hr = Math.hypot(bx, relZ);
-        if (hr > 46) {
-          bx = (bx / hr) * 46;
-          bz = (relZ / hr) * 46 - 10;
+        if (hr > bossOrbitMaxRad) {
+          bx = (bx / hr) * bossOrbitMaxRad;
+          bz = (relZ / hr) * bossOrbitMaxRad + ARENA_CENTER_Z;
         }
         const by = 9 + Math.random() * 7;
         blinkAnchorRef.current = [bx, by, bz];
@@ -428,34 +582,34 @@ const BossMesh = ({ target, currentRound }: { target: Target; currentRound: numb
       y = ay + Math.cos(t * 1.8) * 1.8;
       z = az + Math.cos(t * 1.4) * 3.0;
     } else if (tier === 1) {
-      x = Math.sin(t * 0.85) * 32;
+      x = Math.sin(t * 0.85) * 38;
       y = 12 + Math.sin(t * 1.7) * 5;
-      z = -32 + Math.cos(t * 0.85) * 10;
+      z = -34 + Math.cos(t * 0.85) * 12;
     } else if (tier === 2) {
-      x = Math.sin(t * 0.95) * 34;
+      x = Math.sin(t * 0.95) * 40;
       y = 13 + Math.cos(t * 1.4) * 5.5;
-      z = -30 + Math.sin(t * 0.5) * 11;
+      z = -32 + Math.sin(t * 0.5) * 13;
     } else if (tier === 3) {
-      x = Math.sin(t * 1.2) * 36;
+      x = Math.sin(t * 1.2) * 42;
       y = 12 + Math.sin(t * 2.2) * 6;
-      z = -28 + Math.cos(t * 0.95) * 12;
+      z = -30 + Math.cos(t * 0.95) * 14;
     } else if (tier === 5) {
-      x = Math.sin(t * 0.68) * 35;
+      x = Math.sin(t * 0.68) * 40;
       y = 14 + Math.cos(t * 1.1) * 4;
-      z = -34 + Math.cos(t * 0.68) * 9;
+      z = -36 + Math.cos(t * 0.68) * 11;
     } else if (tier === 7) {
-      x = Math.sin(t * 1.3) * 37;
+      x = Math.sin(t * 1.3) * 44;
       y = 13 + Math.sin(t * 2.3) * 6;
-      z = -26 + Math.cos(t * 1.1) * 14;
+      z = -28 + Math.cos(t * 1.1) * 15;
     } else {
-      x = Math.sin(t * 1.35) * 38;
+      x = Math.sin(t * 1.35) * 45;
       y = 13 + Math.sin(t * 2.5) * 6.5;
-      z = -28 + Math.cos(t * 1.1) * 14;
+      z = -30 + Math.cos(t * 1.1) * 15;
     }
 
     if (evadeTimerRef.current > 0) {
       const evadeWave = Math.sin((evadeTimerRef.current / 0.5) * Math.PI);
-      x = THREE.MathUtils.clamp(x + evadeDirRef.current * evadeWave * 6.5, -42, 42);
+      x = THREE.MathUtils.clamp(x + evadeDirRef.current * evadeWave * 7.0, -(ARENA_MAX_RADIUS - 12), ARENA_MAX_RADIUS - 12);
       y += evadeWave * 2.4;
     }
     y = Math.min(24, y + losClimbRef.current);
@@ -465,7 +619,6 @@ const BossMesh = ({ target, currentRound }: { target: Target; currentRound: numb
     target.position[2] = z;
     groupRef.current.position.set(x, y, z);
     groupRef.current.lookAt(SceneState.playerPosition.x, y, SceneState.playerPosition.z);
-    // Menacing dynamic banking into turns for massive boss craft
     const bossBank = THREE.MathUtils.clamp((x - (target.velocity ? target.velocity[0] : 0)) * -0.008, -0.28, 0.28);
     groupRef.current.rotation.z = bossBank;
 
@@ -486,14 +639,61 @@ const BossMesh = ({ target, currentRound }: { target: Target; currentRound: numb
       ring3Ref.current.rotation.z -= delta * 1.7;
     }
 
-    // 2. LOS-Aware Predictive Attack Patterns per Boss Style
+    // 2. Telegraphed Heavy Boss Nova / Laser Sweep (0.8s warning indicator)
+    const phaseRateMult = phaseRef.current === 3 ? 0.68 : phaseRef.current === 2 ? 0.82 : 1.0;
+    const waveScale = isWaveMode ? Math.min(18, currentRound - 1) : 0;
+    const damage = Math.min(isWaveMode ? 40 : 32, 10 + bossIndex * 2 + Math.floor(waveScale * 0.65));
+    const projSpeed = Math.min(isWaveMode ? 52 : 44, 21 + bossIndex * 2.2 + waveScale * 1.0);
+    const pPos = SceneState.playerPosition;
+
+    if (telegraphActiveTimerRef.current > 0) {
+      telegraphActiveTimerRef.current -= rawDelta;
+      const progress = THREE.MathUtils.clamp(1 - telegraphActiveTimerRef.current / 0.8, 0, 1);
+      target.bossTelegraph = {
+        kind: telegraphKindRef.current,
+        progress,
+        origin: [x, y, z],
+        target: [pPos.x, pPos.y, pPos.z],
+      };
+
+      if (telegraphRingRef.current) {
+        telegraphRingRef.current.visible = true;
+        telegraphRingRef.current.scale.setScalar(0.5 + progress * 4.5);
+      }
+      if (telegraphBeamRef.current) {
+        telegraphBeamRef.current.visible = telegraphKindRef.current === 'LASER_SWEEP';
+      }
+
+      if (telegraphActiveTimerRef.current <= 0) {
+        if (telegraphRingRef.current) telegraphRingRef.current.visible = false;
+        if (telegraphBeamRef.current) telegraphBeamRef.current.visible = false;
+        target.bossTelegraph = null;
+
+        computeLeadAim(x, y, z, projSpeed, 0.8, _leadPos);
+        if (telegraphKindRef.current === 'NOVA') {
+          dispatchEnemyFan(x, y, z, _leadPos.x, _leadPos.y, _leadPos.z, 9 + phaseRef.current * 2, 0.22, projSpeed * 0.92, damage + 3);
+        } else {
+          dispatchEnemyFan(x, y, z, _leadPos.x, _leadPos.y, _leadPos.z, 7, 0.08, projSpeed * 1.15, damage + 4);
+        }
+      }
+    } else {
+      target.bossTelegraph = null;
+      if (telegraphRingRef.current) telegraphRingRef.current.visible = false;
+      if (telegraphBeamRef.current) telegraphBeamRef.current.visible = false;
+
+      telegraphCooldownRef.current -= moveDelta;
+      if (telegraphCooldownRef.current <= 0 && shieldBroken && hasLineOfSight(x, y, z, pPos.x, pPos.y - 0.15, pPos.z)) {
+        telegraphCooldownRef.current = phaseRef.current === 3 ? 5.5 : 7.5;
+        telegraphActiveTimerRef.current = 0.8;
+        telegraphKindRef.current = Math.random() > 0.45 ? 'NOVA' : 'LASER_SWEEP';
+        playSound('alarm');
+      }
+    }
+
+    // 3. LOS-Aware Predictive Attack Patterns per Boss Style
     attackTimerRef.current -= moveDelta;
     if (attackTimerRef.current <= 0) {
-      const waveScale = isWaveMode ? Math.min(18, currentRound - 1) : 0;
-      const fireRateMult = isWaveMode ? Math.max(0.45, 1 - waveScale * 0.055) : 1;
-      const damage = Math.min(isWaveMode ? 40 : 32, 10 + bossIndex * 2 + Math.floor(waveScale * 0.65));
-      const projSpeed = Math.min(isWaveMode ? 52 : 44, 21 + bossIndex * 2.2 + waveScale * 1.0);
-      const pPos = SceneState.playerPosition;
+      const fireRateMult = (isWaveMode ? Math.max(0.45, 1 - waveScale * 0.055) : 1) * phaseRateMult;
 
       if (burstRemainingRef.current === 0 && !hasLineOfSight(x, y, z, pPos.x, pPos.y - 0.15, pPos.z)) {
         attackTimerRef.current = 0.45;
@@ -589,7 +789,6 @@ const BossMesh = ({ target, currentRound }: { target: Target; currentRound: numb
           }
         }
       } else {
-        // OMEGA_HYBRID: predictive 5-bolt fans & rapid 4-shot aimed salvos; 25% faster when shield breaks
         const enragedMult = (shieldBroken ? 0.75 : 1.0) * fireRateMult;
         computeLeadAim(x, y, z, projSpeed, 0.9, _leadPos);
         if (burstRemainingRef.current > 0) {
@@ -613,15 +812,20 @@ const BossMesh = ({ target, currentRound }: { target: Target; currentRound: numb
   });
 
   return (
-    <group ref={groupRef} position={target.position} scale={target.scale}>
+    <group ref={groupRef} position={initialPosition} scale={scale}>
       <BossVisual
         tier={tier}
         isTargeted={isTargeted}
         isShielded={isShielded}
+        isVulnerable={isVulnerableState}
+        isChilled={isChilledState}
+        bossPhase={bossPhaseState}
         coreRef={coreRef}
         ring1Ref={ring1Ref}
         ring2Ref={ring2Ref}
         ring3Ref={ring3Ref}
+        telegraphRingRef={telegraphRingRef}
+        telegraphBeamRef={telegraphBeamRef}
       />
     </group>
   );
@@ -723,34 +927,61 @@ function pickEnemyArchetype(round: number, index: number, mode: string): EnemyAr
   return 'SCOUT';
 }
 
-const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: number }) => {
+interface DroneMeshProps {
+  targetId: string;
+  initialPosition: [number, number, number];
+  scale: number;
+  enemyType?: EnemyArchetype;
+  flankAngle?: number;
+  flankDir?: 1 | -1;
+  health: number;
+  maxHealth: number;
+  currentRound: number;
+}
+
+const DroneMesh = ({
+  targetId,
+  initialPosition,
+  scale,
+  enemyType,
+  flankAngle,
+  flankDir: initialFlankDir,
+  health,
+  maxHealth,
+  currentRound,
+}: DroneMeshProps) => {
   const groupRef = useRef<THREE.Group>(null);
   const coreRef = useRef<THREE.Mesh>(null);
   const shieldRef = useRef<THREE.Mesh>(null);
   const ring1Ref = useRef<THREE.Group>(null);
   const ring2Ref = useRef<THREE.Group>(null);
+  const telegraphRef = useRef<THREE.Mesh>(null);
+  const tetherRef = useRef<THREE.Mesh>(null);
 
   const currentTargetId = useGameStore((state) => state.currentTarget?.id);
-  const isTargeted = currentTargetId === target.id;
-  const archetype: EnemyArchetype = target.enemyType || 'SCOUT';
+  const isTargeted = currentTargetId === targetId;
+  const archetype: EnemyArchetype = enemyType || 'SCOUT';
   const isGroundUnit = archetype === 'JUGGERNAUT' || archetype === 'ARTILLERY' || archetype === 'SNIPER';
 
   const [timeOffset] = useState(() => Math.random() * 100);
-  const orbitAngleRef = useRef<number>(target.flankAngle ?? 0);
+  const [isChilledState, setIsChilledState] = useState(false);
+  const orbitAngleRef = useRef<number>(flankAngle ?? 0);
   const attackTimerRef = useRef<number | null>(null);
+  const telegraphPendingRef = useRef(false);
+  const kamikazeAlarmCooldownRef = useRef(0);
   const burstRemainingRef = useRef(0);
   const blinkTimerRef = useRef<number>(4.5);
   const cycleRef = useRef(0);
-  const prevHealthRef = useRef(target.health);
+  const prevHealthRef = useRef(health);
   const dodgeCooldownRef = useRef(0.6);
   const dodgeTimerRef = useRef(0);
   const dodgeVecRef = useRef<[number, number, number]>([0, 0, 0]);
-  const flankSideRef = useRef<1 | -1>(target.flankDir || 1);
+  const flankSideRef = useRef<1 | -1>(initialFlankDir || 1);
   const strafeFlipTimerRef = useRef(2.4);
   const peekBoostRef = useRef(0);
 
   // Physical motion simulation refs (inertia, banking, impact knockback, and stride physics)
-  const prevPosRef = useRef<[number, number, number]>([...target.position]);
+  const prevPosRef = useRef<[number, number, number]>([...initialPosition]);
   const knockbackVecRef = useRef<THREE.Vector3>(new THREE.Vector3());
   const bankAngleRef = useRef(0);
   const pitchAngleRef = useRef(0);
@@ -764,11 +995,26 @@ const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: num
   useFrame((state, delta) => {
     if (!groupRef.current) return;
     const gameState = useGameStore.getState();
-    if (gameState.isPaused || gameState.roundState !== 'PLAYING') return;
+    if (gameState.isPaused || gameState.roundState !== 'PLAYING' || gameState.cinematicState !== 'NONE') return;
 
+    const target = findSceneTarget(targetId);
+    if (!target || !target.active) return;
+
+    const rawDelta = Math.min(delta, 0.05);
+    if ((target.chillTimer ?? 0) > 0) {
+      target.chillTimer = Math.max(0, (target.chillTimer ?? 0) - rawDelta);
+    }
+    const isChilledNow = (target.chillTimer ?? 0) > 0;
+    if (isChilledNow !== isChilledState) {
+      setIsChilledState(isChilledNow);
+    }
+
+    const cryoEventSlow =
+      gameState.activeBiomeEvent?.active && gameState.activeBiomeEvent.type === 'CRYO_SURGE' ? 0.78 : 1.0;
     const slowStacks = gameState.activePowers.SLOW_MO_DRONES || 0;
-    const slowMult = Math.max(0.35, 1 - slowStacks * 0.25);
-    const moveDelta = Math.min(delta, 0.05) * slowMult;
+    const chillMult = isChilledNow ? 0.55 : 1.0;
+    const slowMult = Math.max(0.35, 1 - slowStacks * 0.25) * chillMult * cryoEventSlow;
+    const moveDelta = rawDelta * slowMult;
 
     const isWaveMode = gameState.mode === 'TRAINING';
     const earlySpeedScale = isWaveMode
@@ -957,11 +1203,20 @@ const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: num
         Math.min(1, motionDelta * 3.2)
       );
 
-      // Check detonation range (< 3.2m from player)
+      // Check detonation range (< 3.2m from player) + proximity alarm & blink telegraph
       const distSq =
         (playerPos.x - target.position[0]) ** 2 +
         (playerPos.y + 1.2 - target.position[1]) ** 2 +
         (playerPos.z - target.position[2]) ** 2;
+      kamikazeAlarmCooldownRef.current = Math.max(0, kamikazeAlarmCooldownRef.current - rawDelta);
+      if (telegraphRef.current) {
+        const closingIn = distSq < 18 * 18;
+        telegraphRef.current.visible = closingIn && Math.sin(t * 22) > 0;
+      }
+      if (distSq < 14 * 14 && kamikazeAlarmCooldownRef.current <= 0) {
+        kamikazeAlarmCooldownRef.current = 1.6;
+        playSound('alarm');
+      }
       if (distSq < 3.2 * 3.2) {
         target.active = false;
         target.health = 0;
@@ -988,7 +1243,7 @@ const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: num
         Math.min(1, motionDelta * 2.0)
       );
 
-      // Nanite healing beam to ally with lowest health percentage
+      // Nanite healing beam to ally with lowest health percentage + visible emerald tether
       const targets = SceneState.targets;
       let woundedAlly: Target | null = null;
       let lowestPct = 1.0;
@@ -1003,15 +1258,48 @@ const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: num
       }
       if (woundedAlly) {
         woundedAlly.health = Math.min(woundedAlly.maxHealth, woundedAlly.health + 10 * moveDelta);
+        if (tetherRef.current) {
+          _healVec.set(
+            woundedAlly.position[0] - target.position[0],
+            woundedAlly.position[1] - target.position[1],
+            woundedAlly.position[2] - target.position[2]
+          );
+          const len = _healVec.length();
+          if (len > 0.2) {
+            // Position tether in local space relative to groupRef (which is rotated toward player, so convert to local)
+            _healMid.copy(_healVec).multiplyScalar(0.5);
+            groupRef.current.worldToLocal(
+              _healMid.set(
+                (target.position[0] + woundedAlly.position[0]) * 0.5,
+                (target.position[1] + woundedAlly.position[1]) * 0.5,
+                (target.position[2] + woundedAlly.position[2]) * 0.5
+              )
+            );
+            tetherRef.current.position.copy(_healMid);
+            groupRef.current.worldToLocal(
+              _healVec.set(woundedAlly.position[0], woundedAlly.position[1], woundedAlly.position[2])
+            );
+            _healVec.normalize();
+            tetherRef.current.quaternion.setFromUnitVectors(_upAxis, _healVec);
+            tetherRef.current.scale.set(1, len, 1);
+            tetherRef.current.visible = true;
+          } else {
+            tetherRef.current.visible = false;
+          }
+        }
+      } else if (tetherRef.current) {
+        tetherRef.current.visible = false;
       }
     } else if (archetype === 'STRIKER') {
-      // Tactical lateral strafe maintaining 18–26m combat range + cover peeking
-      if (flatDistToPlayer < 17) {
+      // Tactical lateral strafe maintaining combat range + cover peeking
+      const minDist = isWaveMode ? 10 : 17;
+      const maxDist = isWaveMode ? 22 : 28;
+      if (flatDistToPlayer < minDist) {
         target.position[0] -= _toPlayer.x * 6.5 * motionDelta;
         target.position[2] -= _toPlayer.z * 6.5 * motionDelta;
-      } else if (flatDistToPlayer > 28) {
-        target.position[0] += _toPlayer.x * 5.0 * motionDelta;
-        target.position[2] += _toPlayer.z * 5.0 * motionDelta;
+      } else if (flatDistToPlayer > maxDist) {
+        target.position[0] += _toPlayer.x * (isWaveMode ? 8.5 : 5.0) * motionDelta;
+        target.position[2] += _toPlayer.z * (isWaveMode ? 8.5 : 5.0) * motionDelta;
       }
       const strafeSpeed = currentRound <= 2 ? 3.8 : 6.4 * evasionBoost;
       target.position[0] += _strafeDir.x * strafeSpeed * motionDelta;
@@ -1067,15 +1355,30 @@ const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: num
       }
     }
 
-    // 2. Arena bounds clamping
+    // Tactician Squad Shield Aura: regenerate nearby allies within 12m
+    if (archetype === 'TACTICIAN') {
+      for (let i = 0; i < SceneState.targets.length; i++) {
+        const ally = SceneState.targets[i];
+        if (!ally.active || ally.id === target.id || ally.isBoss) continue;
+        const dx = ally.position[0] - target.position[0];
+        const dy = ally.position[1] - target.position[1];
+        const dz = ally.position[2] - target.position[2];
+        if (dx * dx + dy * dy + dz * dz <= 144 && ally.health < ally.maxHealth) {
+          ally.health = Math.min(ally.maxHealth, ally.health + 0.65 * moveDelta);
+        }
+      }
+    }
+
+    // 2. Arena bounds clamping (using ARENA_MAX_RADIUS & ARENA_CENTER_Z from config)
+    const maxArenaClamp = ARENA_MAX_RADIUS - 6;
     if (isOrbital) {
       const relX = target.position[0];
-      const relZ = target.position[2] + 10;
+      const relZ = target.position[2] - ARENA_CENTER_Z;
       const rad = Math.hypot(relX, relZ);
-      const maxRad = archetype === 'SNIPER' ? 50 : 48;
+      const maxRad = archetype === 'SNIPER' ? ARENA_MAX_RADIUS - 4 : maxArenaClamp;
       if (rad > maxRad) {
         target.position[0] = (relX / rad) * maxRad;
-        target.position[2] = (relZ / rad) * maxRad - 10;
+        target.position[2] = (relZ / rad) * maxRad + ARENA_CENTER_Z;
       }
       target.position[1] = THREE.MathUtils.clamp(
         target.position[1],
@@ -1083,11 +1386,11 @@ const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: num
         24
       );
     } else {
-      if (target.position[0] > 48) {
-        target.position[0] = 48;
+      if (target.position[0] > maxArenaClamp) {
+        target.position[0] = maxArenaClamp;
         if (target.velocity) target.velocity[0] = -Math.abs(target.velocity[0]);
-      } else if (target.position[0] < -48) {
-        target.position[0] = -48;
+      } else if (target.position[0] < -maxArenaClamp) {
+        target.position[0] = -maxArenaClamp;
         if (target.velocity) target.velocity[0] = Math.abs(target.velocity[0]);
       }
 
@@ -1099,11 +1402,13 @@ const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: num
         if (target.velocity) target.velocity[1] = Math.abs(target.velocity[1]);
       }
 
-      if (target.position[2] > -6) {
-        target.position[2] = -6;
+      const maxForwardZ = isWaveMode ? 7 : -6;
+      const minBackZ = ARENA_CENTER_Z - maxArenaClamp;
+      if (target.position[2] > maxForwardZ) {
+        target.position[2] = maxForwardZ;
         if (target.velocity) target.velocity[2] = -Math.abs(target.velocity[2]);
-      } else if (target.position[2] < -65) {
-        target.position[2] = -65;
+      } else if (target.position[2] < minBackZ) {
+        target.position[2] = minBackZ;
         if (target.velocity) target.velocity[2] = Math.abs(target.velocity[2]);
       }
     }
@@ -1152,23 +1457,39 @@ const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: num
       }
     }
 
-    // 4. LOS-Aware & Predictive Lead Attack Patterns
+    // 4. LOS-Aware & Predictive Lead Attack Patterns + Sniper/Artillery Telegraphs
     if (target.canShoot) {
       if (attackTimerRef.current === null) {
-        attackTimerRef.current = 1.6 + Math.random() * 2.2;
+        attackTimerRef.current = isWaveMode ? 0.4 + Math.random() * 0.5 : 1.6 + Math.random() * 2.2;
       }
       attackTimerRef.current -= moveDelta;
+
+      // Show Sniper/Phantom laser sight telegraph 0.65s prior to shot, or Artillery ground ring 0.75s prior
+      if (telegraphRef.current) {
+        if (archetype === 'SNIPER' || archetype === 'PHANTOM_SNIPER') {
+          telegraphRef.current.visible = attackTimerRef.current > 0 && attackTimerRef.current <= 0.65;
+        } else if (archetype === 'ARTILLERY') {
+          const showArtilleryRing = attackTimerRef.current > 0 && attackTimerRef.current <= 0.75;
+          telegraphRef.current.visible = showArtilleryRing;
+          if (showArtilleryRing) {
+            groupRef.current.worldToLocal(_healVec.set(playerPos.x, 0.15, playerPos.z));
+            telegraphRef.current.position.copy(_healVec);
+          }
+        }
+      }
+
       if (attackTimerRef.current <= 0) {
         const [ox, oy, oz] = target.position;
-        if (burstRemainingRef.current === 0 && !hasLineOfSight(ox, oy, oz, playerPos.x, playerPos.y - 0.15, playerPos.z)) {
+        const inLos = hasLineOfSight(ox, oy, oz, playerPos.x, playerPos.y - 0.15, playerPos.z);
+        if (burstRemainingRef.current === 0 && !inLos && !isWaveMode) {
           attackTimerRef.current = 0.45;
           peekBoostRef.current = 1.0;
           flankSideRef.current = flankSideRef.current === 1 ? -1 : 1;
         } else if (archetype === 'STRIKER') {
-          const speed = (isWaveMode ? 20 : currentRound <= 2 ? 18 : 20) + speedBonus;
-          const lead = isWaveMode ? 0.65 : currentRound <= 2 ? 0.25 : 0.55;
+          const speed = (isWaveMode ? 24 : currentRound <= 2 ? 18 : 20) + speedBonus;
+          const lead = isWaveMode ? 0.72 : currentRound <= 2 ? 0.25 : 0.55;
           computeLeadAim(ox, oy, oz, speed, lead, _leadPos);
-          attackTimerRef.current = (isWaveMode ? Math.max(1.1, 2.4 * fireRateMult) : currentRound <= 2 ? 3.0 : Math.max(2.0, 2.9 - tier10 * 0.05));
+          attackTimerRef.current = (isWaveMode ? Math.max(0.45, 0.8 * fireRateMult) : currentRound <= 2 ? 3.0 : Math.max(2.0, 2.9 - tier10 * 0.05));
           dispatchEnemyFan(
             ox,
             oy,
@@ -1179,12 +1500,15 @@ const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: num
             1,
             0,
             speed,
-            (isWaveMode ? 7 : currentRound <= 2 ? 5 : 7) + dmgBonus
+            (isWaveMode ? 35 : currentRound <= 2 ? 5 : 7) + dmgBonus
           );
         } else if (archetype === 'FLANKER') {
-          const speed = 22 + speedBonus;
+          const speed = (isWaveMode ? 26 : 22) + speedBonus;
           computeLeadAim(ox, oy, oz, speed, 0.58, _leadPos);
-          if (burstRemainingRef.current > 0) {
+          if (isWaveMode) {
+            dispatchEnemyFan(ox, oy, oz, _leadPos.x, _leadPos.y, _leadPos.z, 1, 0, speed, 35 + dmgBonus);
+            attackTimerRef.current = Math.max(0.48, 0.85 * fireRateMult);
+          } else if (burstRemainingRef.current > 0) {
             dispatchEnemyFan(ox, oy, oz, _leadPos.x, _leadPos.y, _leadPos.z, 1, 0, speed, 7 + dmgBonus);
             burstRemainingRef.current -= 1;
             attackTimerRef.current = Math.max(1.0, (2.6 - tier10 * 0.04) * fireRateMult);
@@ -1243,6 +1567,7 @@ const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: num
           attackTimerRef.current = Math.max(0.95, (2.7 - tier10 * 0.05) * fireRateMult);
           dispatchEnemyFan(ox, oy, oz, _leadPos.x, _leadPos.y, _leadPos.z, 3, 0.11, projSpeed, dmg);
         }
+        telegraphPendingRef.current = false;
       }
     }
 
@@ -1323,18 +1648,21 @@ const DroneMesh = ({ target, currentRound }: { target: Target; currentRound: num
     }
   });
 
-  const isDamaged = target.health < target.maxHealth;
+  const isDamaged = health < maxHealth;
 
   return (
-    <group ref={groupRef} position={target.position} scale={target.scale}>
+    <group ref={groupRef} position={initialPosition} scale={scale}>
       <DroneVisual
         archetype={archetype}
         isTargeted={isTargeted}
         isDamaged={isDamaged}
+        isChilled={isChilledState}
         coreRef={coreRef}
         shieldRef={shieldRef}
         ring1Ref={ring1Ref}
         ring2Ref={ring2Ref}
+        telegraphRef={telegraphRef}
+        tetherRef={tetherRef}
       />
     </group>
   );
@@ -1591,9 +1919,22 @@ export const Targets = () => {
       useGameStore.getState().setBossInfo(null);
     }
 
-    setTargets(newTargets);
     SceneState.targets = newTargets;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setTargets(newTargets);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [mode, currentRound, currentMap]);
+
+  const handleSummonEscorts = (escorts: Target[]) => {
+    SceneState.targets = [...SceneState.targets, ...escorts];
+    setTargets((prev) => [...prev, ...escorts]);
+  };
 
   useEffect(() => {
     SceneState.onTargetDestroyed = (id) => {
@@ -1632,6 +1973,8 @@ export const Targets = () => {
             maxHealth: boss.maxHealth,
             tier: boss.bossTier ?? prevBoss?.tier,
             style: boss.bossStyle ?? prevBoss?.style,
+            phase: boss.bossPhase ?? prevBoss?.phase,
+            vulnerable: Boolean(boss.bossVulnerableUntil && performance.now() < boss.bossVulnerableUntil),
           });
         }
       }
@@ -1643,13 +1986,48 @@ export const Targets = () => {
     <>
       {targets.map((t) =>
         t.isBoss ? (
-          <BossMesh key={t.id} target={t} currentRound={currentRound} />
+          <BossMesh
+            key={t.id}
+            targetId={t.id}
+            initialPosition={t.position}
+            scale={t.scale}
+            bossTier={t.bossTier}
+            bossStyle={t.bossStyle}
+            initialHealth={t.health}
+            currentRound={currentRound}
+            onSummonEscorts={handleSummonEscorts}
+          />
         ) : t.isGenerator ? (
-          <GeneratorMesh key={t.id} target={t} />
+          <GeneratorMesh
+            key={t.id}
+            targetId={t.id}
+            initialPosition={t.position}
+            scale={t.scale}
+            health={t.health}
+            maxHealth={t.maxHealth}
+          />
         ) : t.isCrate ? (
-          <CrateMesh key={t.id} target={t} />
+          <CrateMesh
+            key={t.id}
+            targetId={t.id}
+            initialPosition={t.position}
+            scale={t.scale}
+            health={t.health}
+            maxHealth={t.maxHealth}
+          />
         ) : (
-          <DroneMesh key={t.id} target={t} currentRound={currentRound} />
+          <DroneMesh
+            key={t.id}
+            targetId={t.id}
+            initialPosition={t.position}
+            scale={t.scale}
+            enemyType={t.enemyType}
+            flankAngle={t.flankAngle}
+            flankDir={t.flankDir}
+            health={t.health}
+            maxHealth={t.maxHealth}
+            currentRound={currentRound}
+          />
         )
       )}
     </>

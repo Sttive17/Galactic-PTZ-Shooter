@@ -4,7 +4,8 @@ import { useGamepad } from '../../hooks/useGamepad';
 import { useGameStore } from '../../game/gameState';
 import type { GameState } from '../../game/gameState';
 import { SceneState, PLAYER_EYE_HEIGHT } from '../../game/sceneState';
-import { GAME_CONFIG } from '../../game/config';
+import { ARENA_CENTER_Z, ARENA_MAX_RADIUS, GAME_CONFIG } from '../../game/config';
+import { WEAPON_SPECS } from '../../game/weaponSpecs';
 import { audioSystem, initAudio, playSound, playReload, playPortalWarp } from '../../game/AudioSystem';
 import { getDeviceProfile } from '../../game/deviceProfile';
 import { triggerHaptic } from '../../game/haptics';
@@ -75,7 +76,6 @@ const WALK_SPEED = 14;
 const SPRINT_SPEED = 22;
 const JUMP_IMPULSE = 9.5;
 const GRAVITY = 22;
-const ARENA_MAX_RADIUS = 54;
 const PLAYER_RADIUS = 0.65;
 const PLAYER_HEAD_CLEARANCE = 0.25;
 
@@ -98,6 +98,9 @@ const requestCanvasPointerLock = () => {
 const canPlayFPS = (state: GameState) => {
   return !state.isPaused &&
          !state.isSettingsOpen &&
+         !state.isArmoryOpen &&
+         state.cinematicState === 'NONE' &&
+         state.mode !== 'VICTORY' &&
          (state.mode === 'CHALLENGE' || state.mode === 'TRAINING') &&
          (state.roundState === 'PLAYING' || state.roundState === 'PORTAL_ACTIVE');
 };
@@ -109,19 +112,8 @@ const getFireCooldown = (state: GameState) => {
   if (state.overdriveActive) {
     mult *= 0.5; // Overdrive speeds up firing rate
   }
-  if (state.selectedWeapon === 'SCATTER_SHOTGUN') {
-    return Math.max(140, Math.round(420 * mult));
-  }
-  if (state.selectedWeapon === 'HEAVY_RAILGUN') {
-    return Math.max(240, Math.round(750 * mult));
-  }
-  if (state.selectedWeapon === 'MICRO_MISSILES') {
-    return Math.max(110, Math.round(280 * mult));
-  }
-  if (state.selectedWeapon === 'CRYO_BEAM') {
-    return Math.max(40, Math.round(95 * mult));
-  }
-  return Math.max(45, Math.round(160 * mult));
+  const spec = WEAPON_SPECS[state.selectedWeapon] ?? WEAPON_SPECS.PLASMA_RIFLE;
+  return Math.max(40, Math.round(spec.cooldownMs * mult));
 };
 
 const attemptFire = (
@@ -135,15 +127,8 @@ const attemptFire = (
     return;
   }
   const weapon = state.selectedWeapon;
-  const baseAmmoCost =
-    weapon === 'SCATTER_SHOTGUN'
-      ? 3
-      : weapon === 'HEAVY_RAILGUN'
-        ? 4
-        : weapon === 'MICRO_MISSILES'
-          ? 2
-          : 1;
-  const ammoCost = state.overdriveActive ? 0 : baseAmmoCost;
+  const spec = WEAPON_SPECS[weapon] ?? WEAPON_SPECS.PLASMA_RIFLE;
+  const ammoCost = state.overdriveActive ? 0 : spec.ammoCost;
   if (SceneState.ammo < ammoCost) {
     tryStartReload(state);
     return;
@@ -176,9 +161,12 @@ export const InputManager = () => {
   const roundState = useGameStore((state) => state.roundState);
   const isPaused = useGameStore((state) => state.isPaused);
   const isSettingsOpen = useGameStore((state) => state.isSettingsOpen);
+  const isArmoryOpen = useGameStore((state) => state.isArmoryOpen);
+  const cinematicState = useGameStore((state) => state.cinematicState);
   const currentRound = useGameStore((state) => state.currentRound);
   
   const lastFireRef = useRef<number>(0);
+  const wasPointerLockedRef = useRef<boolean>(false);
   const wasStartPressed = useRef<boolean>(false);
   const wasJumpPressed = useRef<boolean>(false);
   const wasReloadPressed = useRef<boolean>(false);
@@ -193,7 +181,7 @@ export const InputManager = () => {
   const keys = useRef({
     w: false, a: false, s: false, d: false,
     arrowup: false, arrowdown: false, arrowleft: false, arrowright: false,
-    shift: false, q: false, e: false, space: false
+    shift: false, z: false, x: false, space: false
   });
   const isRightMouseDown = useRef(false);
   const isLeftMouseDown = useRef(false);
@@ -213,17 +201,21 @@ export const InputManager = () => {
     const active =
       !isPaused &&
       !isSettingsOpen &&
+      !isArmoryOpen &&
+      cinematicState === 'NONE' &&
+      mode !== 'VICTORY' &&
       (mode === 'CHALLENGE' || mode === 'TRAINING') &&
       (roundState === 'PLAYING' || roundState === 'PORTAL_ACTIVE');
     if (!active) {
       isLeftMouseDown.current = false;
       isRightMouseDown.current = false;
       SceneState.resetTouchControls();
+      wasPointerLockedRef.current = false;
       if (document.pointerLockElement) {
         document.exitPointerLock?.();
       }
     }
-  }, [mode, roundState, isPaused, isSettingsOpen]);
+  }, [mode, roundState, isPaused, isSettingsOpen, isArmoryOpen, cinematicState]);
 
   useEffect(() => {
     const handleZoomStep = (e: Event) => {
@@ -307,16 +299,56 @@ export const InputManager = () => {
         triggerHaptic('alarm');
         state.toggleOpticalMode();
       }
-      if (
-        e.code === 'KeyE' &&
-        !e.repeat &&
-        state.roundState === 'PORTAL_ACTIVE' &&
-        !state.isPaused &&
-        !state.isSettingsOpen &&
-        (state.mode === 'CHALLENGE' || state.mode === 'TRAINING')
-      ) {
-        playPortalWarp();
-        state.enterChapterPortal();
+      if (e.code === 'KeyE' && !e.repeat) {
+        if (
+          state.roundState === 'PORTAL_ACTIVE' &&
+          !state.isPaused &&
+          !state.isSettingsOpen &&
+          !state.isArmoryOpen &&
+          state.cinematicState === 'NONE' &&
+          (state.mode === 'CHALLENGE' || state.mode === 'TRAINING')
+        ) {
+          playPortalWarp();
+          state.enterChapterPortal();
+        } else if (canPlayFPS(state)) {
+          const p = SceneState.playerPosition;
+          let nearestNode: (typeof SceneState.interactiveNodes)[0] | null = null;
+          let nearestDist = 6.5;
+          for (const node of SceneState.interactiveNodes) {
+            if (node.activated || node.kind === 'BARREL') continue;
+            const d = Math.hypot(node.pos[0] - p.x, node.pos[1] - p.y, node.pos[2] - p.z);
+            if (d <= nearestDist) {
+              nearestDist = d;
+              nearestNode = node;
+            }
+          }
+          if (nearestNode) {
+            nearestNode.activated = true;
+            if (nearestNode.kind === 'RELAY') {
+              state.recordRelayActivation(nearestNode.id);
+              state.grantShieldPickup(35);
+              SceneState.ammo = SceneState.maxAmmo;
+              SceneState.isReloading = false;
+              SceneState.reloadProgress = 0;
+            } else if (nearestNode.kind === 'SECRET_CACHE') {
+              state.recordSecretDiscovery(nearestNode.id, nearestNode.rewardNanites ?? 25);
+            }
+          }
+        }
+      }
+      if (e.code === 'KeyB' && !e.repeat) {
+        if (
+          (state.mode === 'MENU' || state.mode === 'LEVEL_MAP') &&
+          !state.isSettingsOpen &&
+          state.cinematicState === 'NONE'
+        ) {
+          wasPointerLockedRef.current = false;
+          if (document.pointerLockElement) {
+            document.exitPointerLock?.();
+          }
+          state.setArmoryOpen(!state.isArmoryOpen);
+          playSound('ui');
+        }
       }
       if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
         if (e.code === 'Escape' && (state.isPaused || state.isSettingsOpen)) {
@@ -395,7 +427,17 @@ export const InputManager = () => {
     };
 
     const handlePointerLockChange = () => {
+      const isLocked = Boolean(document.pointerLockElement);
+      const wasLocked = wasPointerLockedRef.current;
+      wasPointerLockedRef.current = isLocked;
       lastMousePos.current = null;
+      if (wasLocked && !isLocked) {
+        const st = useGameStore.getState();
+        if (canPlayFPS(st)) {
+          st.togglePause();
+          playSound('ui');
+        }
+      }
     };
 
     const handleWheel = (e: WheelEvent) => {
@@ -425,7 +467,7 @@ export const InputManager = () => {
       keys.current = {
         w: false, a: false, s: false, d: false,
         arrowup: false, arrowdown: false, arrowleft: false, arrowright: false,
-        shift: false, q: false, e: false, space: false
+        shift: false, z: false, x: false, space: false
       };
       isRightMouseDown.current = false;
       isLeftMouseDown.current = false;
@@ -696,11 +738,11 @@ export const InputManager = () => {
       mouseDelta.current.y = 0;
     }
 
-    // Keyboard E/Q Zoom adjustment
-    if (keys.current.e) {
+    // Keyboard Z (Zoom Out) / X (Zoom In) adjustment (conflict-free with Q Overdrive & E Interact/Portal)
+    if (keys.current.x) {
       baseZoomRef.current = Math.min(GAME_CONFIG.camera.zoomMax, baseZoomRef.current + GAME_CONFIG.camera.zoomSpeed * clampedDelta);
     }
-    if (keys.current.q) {
+    if (keys.current.z) {
       baseZoomRef.current = Math.max(GAME_CONFIG.camera.zoomMin, baseZoomRef.current - GAME_CONFIG.camera.zoomSpeed * clampedDelta);
     }
 
@@ -788,7 +830,7 @@ export const InputManager = () => {
           hasMouseLook ||
           Math.abs(touchControls.lookX) > 0.04 ||
           Math.abs(touchControls.lookY) > 0.04 ||
-          (gp !== null && (Math.abs(gp.axes[2] || 0) > 0.14 || Math.abs(gp.axes[3] || 0) > 0.14));
+          Boolean(gp?.axes && (Math.abs(gp.axes[2] || 0) > 0.14 || Math.abs(gp.axes[3] || 0) > 0.14));
 
         // When player is manually aiming, auto-aim acts as subtle friction/assist (0.35) rather than fighting the player's hands.
         // When hands-off look (e.g. WASD movement only), auto-aim glides cleanly at full strength (1.0).
@@ -898,9 +940,11 @@ export const InputManager = () => {
     }
 
     // Y movement (Gravity, platform underside head-check, jump pads, & landing on platforms/crates)
+    const gravityMult =
+      state.activeBiomeEvent?.active && state.activeBiomeEvent.type === 'GRAVITY_PULSE' ? 0.58 : 1.0;
     const prevFeet = pos.y - PLAYER_EYE_HEIGHT;
     const prevHead = pos.y + PLAYER_HEAD_CLEARANCE;
-    vel.y -= GRAVITY * clampedDelta;
+    vel.y -= GRAVITY * gravityMult * clampedDelta;
     pos.y += vel.y * clampedDelta;
 
     // Head-bonk prevention when jumping under floating platforms
@@ -947,14 +991,32 @@ export const InputManager = () => {
       SceneState.isGrounded = false;
     }
 
-    // Hangar Arena circular boundary clamp (center at 0, -10)
+    // Hangar Arena circular boundary clamp (center at [0, ARENA_CENTER_Z])
     const relX = pos.x;
-    const relZ = pos.z + 10;
+    const relZ = pos.z - ARENA_CENTER_Z;
     const distSq = relX * relX + relZ * relZ;
     if (distSq > ARENA_MAX_RADIUS * ARENA_MAX_RADIUS) {
       const dist = Math.sqrt(distSq);
       pos.x = (relX / dist) * ARENA_MAX_RADIUS;
-      pos.z = (relZ / dist) * ARENA_MAX_RADIUS - 10;
+      pos.z = (relZ / dist) * ARENA_MAX_RADIUS + ARENA_CENTER_Z;
+    }
+
+    // Proximity Secret Zone & Secret Cache Discovery
+    for (const zone of SceneState.secretZones) {
+      if (zone.discovered) continue;
+      const distToZone = Math.hypot(zone.pos[0] - pos.x, zone.pos[2] - pos.z);
+      if (distToZone <= Math.max(4.5, zone.radius || 5.5)) {
+        zone.discovered = true;
+        state.recordSecretDiscovery(zone.id, 30);
+      }
+    }
+    for (const node of SceneState.interactiveNodes) {
+      if (node.activated || node.kind !== 'SECRET_CACHE') continue;
+      const distToNode = Math.hypot(node.pos[0] - pos.x, node.pos[1] - pos.y, node.pos[2] - pos.z);
+      if (distToNode <= 3.8) {
+        node.activated = true;
+        state.recordSecretDiscovery(node.id, node.rewardNanites ?? 25);
+      }
     }
 
     // Track horizontal speed for subtle head bobbing & weapon sway

@@ -16,6 +16,18 @@ export const RaycasterSystem = () => {
   const { camera } = useThree();
 
   useFrame(() => {
+    const gs = useGameStore.getState();
+    const gMode = gs.mode;
+    if (
+      gMode === 'VICTORY' ||
+      (gMode !== 'CHALLENGE' && gMode !== 'TRAINING') ||
+      gs.isPaused ||
+      gs.isArmoryOpen ||
+      gs.cinematicState !== 'NONE'
+    ) {
+      return;
+    }
+
     let detectedTarget = null;
     let minDistance = Infinity;
 

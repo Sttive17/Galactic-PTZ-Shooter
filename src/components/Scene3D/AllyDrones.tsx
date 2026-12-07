@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { EnemyArchetype, Target } from '../../types/game';
 import { SceneState } from '../../game/sceneState';
 import { useGameStore } from '../../game/gameState';
+import { ARENA_CENTER_Z, ARENA_MAX_RADIUS } from '../../game/config';
 import { playSound } from '../../game/AudioSystem';
 import { usePreloadedModel } from '../../game/modelLoader';
 
@@ -17,6 +18,11 @@ const MAX_ALLIES = 3;
 const MAX_ALLY_TRACERS = 16;
 const ALLY_INDICES = Array.from({ length: MAX_ALLIES }, (_, i) => i);
 const TRACER_INDICES = Array.from({ length: MAX_ALLY_TRACERS }, (_, i) => i);
+const INITIAL_ALLY_POSITIONS: [number, number, number][] = [
+  [-2.4, 3.0, 12.2],
+  [2.4, 3.0, 12.2],
+  [0, 4.2, 11.4],
+];
 
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 const _losOrigin = new THREE.Vector3();
@@ -345,11 +351,12 @@ export const AllyDrones = () => {
       }
 
       // Clamp desired position within arena bounds
-      const relZ = _desiredPos.z + 10;
+      const relZ = _desiredPos.z - ARENA_CENTER_Z;
       const hr = Math.hypot(_desiredPos.x, relZ);
-      if (hr > 50) {
-        _desiredPos.x = (_desiredPos.x / hr) * 50;
-        _desiredPos.z = (relZ / hr) * 50 - 10;
+      const maxAllyRadius = ARENA_MAX_RADIUS - 4;
+      if (hr > maxAllyRadius) {
+        _desiredPos.x = (_desiredPos.x / hr) * maxAllyRadius;
+        _desiredPos.z = (relZ / hr) * maxAllyRadius + ARENA_CENTER_Z;
       }
 
       // Smooth steering toward tactical position
@@ -472,7 +479,7 @@ export const AllyDrones = () => {
             ref={(el) => {
               allyGroupRefs.current[idx] = el;
             }}
-            position={[allyPositions.current[idx].x, allyPositions.current[idx].y, allyPositions.current[idx].z]}
+            position={INITIAL_ALLY_POSITIONS[idx]}
           >
             <AllyModel />
             {/* White-Titanium Interceptor Fuselage */}
