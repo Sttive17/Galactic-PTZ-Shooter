@@ -1,9 +1,10 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment as DreiEnvironment, Lightformer } from '@react-three/drei';
+import { Environment as DreiEnvironment } from '@react-three/drei';
 import * as THREE from 'three';
 import { audioSystem } from '../../game/AudioSystem';
 import { useGameStore } from '../../game/gameState';
+import { getModelUrl } from '../../game/modelLoader';
 import { Environment } from './Environment';
 import { PTZCamera } from './PTZCamera';
 import { Targets } from './Targets';
@@ -154,35 +155,13 @@ export const GameEngine = () => {
         />
         <ambientLight intensity={0.55 * brightness} color="#94a3b8" />
 
-        {/* Dynamic IBL Reflections - Calibrated to Art Direction palette */}
+        {/* Dynamic IBL Reflections (Poly Haven CC0 HDRI) - Wrapped in Suspense to prevent blocking Canvas mount */}
         {graphics.environmentReflections && (
           <Suspense fallback={null}>
-            <DreiEnvironment resolution={256} frames={1}>
-              <Lightformer
-                form="rect"
-                intensity={1.7}
-                color="#dbeafe"
-                position={[0, 14, -4]}
-                rotation={[Math.PI / 2, 0, 0]}
-                scale={[22, 6, 1]}
-              />
-              <Lightformer
-                form="rect"
-                intensity={1.1}
-                color="#f59e0b"
-                position={[20, 12, -20]}
-                rotation={[0.3, -Math.PI * 0.72, 0]}
-                scale={[12, 6, 1]}
-              />
-              <Lightformer
-                form="rect"
-                intensity={1.5}
-                color="#22d3ee"
-                position={[-14, 5, -8]}
-                rotation={[0, Math.PI / 3, 0]}
-                scale={[14, 6, 1]}
-              />
-            </DreiEnvironment>
+            <DreiEnvironment
+              files={getModelUrl('hdri/dikhololo_night_1k.hdr')}
+              environmentIntensity={0.75}
+            />
           </Suspense>
         )}
 
