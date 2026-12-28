@@ -201,6 +201,7 @@ export async function chooseFirstPower(page) {
 export async function enterCombatMode(page, modeLabel = 'CAMPAÑA') {
   await startMode(page, modeLabel);
   await chooseFirstPower(page);
+  await dismissActiveCinematicIfPresent(page);
 }
 
 export async function pauseGame(page) {
