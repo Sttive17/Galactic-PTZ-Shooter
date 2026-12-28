@@ -18,6 +18,7 @@ export const PTZCamera = () => {
   const muzzleLightRef = useRef<THREE.PointLight>(null);
   const bobPhaseRef = useRef(0);
   const deployYRef = useRef(42);
+  const introStartRef = useRef<number | null>(null);
   const landingThudPlayedRef = useRef(false);
   const baseFov = useGameStore((state) =>
     THREE.MathUtils.clamp(state.preferences?.fov ?? 68, 55, 90)
@@ -31,9 +32,70 @@ export const PTZCamera = () => {
     const clampedDelta = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
 
-    // Cinematic Combat Drop Pod Descent
+    // Cinematic 30s In-Engine Story Intro (Level 1 Campaign) OR Quick Drop Pod Descent (Levels 2+)
     if (cinematicState === 'DEPLOYMENT') {
       const p = SceneState.playerPosition;
+      const isStoryIntro = mode === 'CHALLENGE' && currentRound === 1;
+
+      if (isStoryIntro) {
+        if (introStartRef.current === null) {
+          introStartRef.current = t;
+        }
+        const elapsed = t - introStartRef.current;
+
+        if (elapsed < 8) {
+          // Shot 1 (0-8s): High wide establishing sweep of the captured Hangar toward the Reactor
+          const k = elapsed / 8;
+          cameraRef.current.position.set(
+            THREE.MathUtils.lerp(-36, -8, k),
+            THREE.MathUtils.lerp(15, 10.5, k),
+            THREE.MathUtils.lerp(16, -12, k)
+          );
+          cameraRef.current.lookAt(0, 6.2, -56);
+          cameraRef.current.fov = 58;
+        } else if (elapsed < 16) {
+          // Shot 2 (8-16s): Low dolly past the docked Vanguard flight bay
+          const k = (elapsed - 8) / 8;
+          cameraRef.current.position.set(
+            THREE.MathUtils.lerp(-36, -42, k),
+            THREE.MathUtils.lerp(4.2, 6.0, k),
+            THREE.MathUtils.lerp(-14, -38, k)
+          );
+          cameraRef.current.lookAt(-54, 2.2, -32);
+          cameraRef.current.fov = 52;
+        } else if (elapsed < 24) {
+          // Shot 3 (16-24s): Dramatic orbital sweep around the pulsing Quantum Reactor
+          const k = (elapsed - 16) / 8;
+          const ang = THREE.MathUtils.lerp(-0.65, 0.65, k);
+          cameraRef.current.position.set(
+            Math.sin(ang) * 20,
+            7.5 + Math.sin(k * Math.PI) * 2.2,
+            -56 + Math.cos(ang) * 20
+          );
+          cameraRef.current.lookAt(0, 6.2, -56);
+          cameraRef.current.fov = 56;
+        } else {
+          // Shot 4 (24-30s): Tactical descent into the player's PTZ firing position
+          const k = Math.min(1, (elapsed - 24) / 5.5);
+          const smoothK = k * k * (3 - 2 * k);
+          cameraRef.current.position.set(
+            THREE.MathUtils.lerp(0, p.x, smoothK),
+            THREE.MathUtils.lerp(16, p.y + 1.7, smoothK),
+            THREE.MathUtils.lerp(24, p.z, smoothK)
+          );
+          cameraRef.current.lookAt(0, THREE.MathUtils.lerp(6.2, 2.4, smoothK), -56);
+          const targetFov = THREE.MathUtils.clamp(preferences?.fov ?? 68, 55, 90);
+          cameraRef.current.fov = THREE.MathUtils.lerp(62, targetFov, smoothK);
+        }
+
+        cameraRef.current.updateProjectionMatrix();
+        if (weaponRef.current) {
+          weaponRef.current.visible = elapsed >= 26.5;
+        }
+        return;
+      }
+
+      introStartRef.current = null;
       deployYRef.current = THREE.MathUtils.lerp(deployYRef.current, p.y + 1.7, Math.min(1, clampedDelta * 3.6));
       cameraRef.current.position.set(p.x, deployYRef.current, p.z);
       cameraRef.current.lookAt(p.x, p.y + 1.2, p.z - 15);
@@ -51,6 +113,7 @@ export const PTZCamera = () => {
       }
       return;
     } else {
+      introStartRef.current = null;
       landingThudPlayedRef.current = false;
       deployYRef.current = 42;
     }

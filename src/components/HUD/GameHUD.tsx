@@ -31,6 +31,7 @@ interface GameHUDProps {
 
 export const GameHUD = ({ touchControlsEnabled }: GameHUDProps) => {
   const mode = useGameStore((state) => state.mode);
+  const cinematicState = useGameStore((state) => state.cinematicState);
   const isArmoryOpen = useGameStore((state) => state.isArmoryOpen);
   const setArmoryOpen = useGameStore((state) => state.setArmoryOpen);
   const showFps = useGameStore((state) => state.preferences.showFps);
@@ -60,24 +61,28 @@ export const GameHUD = ({ touchControlsEnabled }: GameHUDProps) => {
 
         {(mode === 'CHALLENGE' || mode === 'TRAINING') && (
           <div key="game" className="absolute inset-0 z-20">
-            <PTZOpticsOverlay />
-            <TopBar />
-            <ActivePowersBar />
-            <BossBar />
-            <WaveBanner />
-            <Crosshair />
-            <ScoreBoard />
-            <AmmoHUD />
-            
-            <div className="pointer-events-none hidden md:block">
-              <ControlsPanel />
-            </div>
+            {cinematicState === 'NONE' && (
+              <>
+                <PTZOpticsOverlay />
+                <TopBar />
+                <ActivePowersBar />
+                <BossBar />
+                <WaveBanner />
+                <Crosshair />
+                <ScoreBoard />
+                <AmmoHUD />
+
+                <div className="pointer-events-none hidden md:block">
+                  <ControlsPanel />
+                </div>
+              </>
+            )}
 
             <PowerSelection />
             <PortalCinematic />
             <RoundTransition />
             <PauseMenu />
-            <TouchControls enabled={touchControlsEnabled} />
+            <TouchControls enabled={touchControlsEnabled && cinematicState === 'NONE'} />
           </div>
         )}
 

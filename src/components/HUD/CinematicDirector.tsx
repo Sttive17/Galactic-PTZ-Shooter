@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MAX_LEVELS, useGameStore } from '../../game/gameState';
+import { playSound } from '../../game/AudioSystem';
 import {
   AlertTriangle,
   Radio,
@@ -8,7 +9,48 @@ import {
   Crosshair,
   Award,
   Zap,
+  SkipForward,
 } from 'lucide-react';
+
+const INTRO_DURATION_MS = 30000;
+
+interface IntroBeat {
+  startSec: number;
+  speaker: string;
+  title: string;
+  subtitle: string;
+}
+
+const LEVEL_1_INTRO_BEATS: IntroBeat[] = [
+  {
+    startSec: 0,
+    speaker: 'COMANDO ORBITAL // TRANSMISIÓN DE EMERGENCIA',
+    title: 'CAÍDA DEL HANGAR B-01',
+    subtitle:
+      'El Enjambre Omega ha tomado el hangar subterráneo y bloqueado las compuertas de evacuación.',
+  },
+  {
+    startSec: 8,
+    speaker: 'SISTEMA TÁCTICO PTZ // ENLACE ACTIVO',
+    title: 'ÚLTIMA LÍNEA DE DEFENSA',
+    subtitle:
+      'La guarnición cayó en minutos. Eres el último artillero del sistema PTZ con acceso a la bahía Vanguard MK-IV.',
+  },
+  {
+    startSec: 16,
+    speaker: 'ALERTA DE NÚCLEO // REACTOR CUÁNTICO',
+    title: 'SECUESTRO DEL REACTOR',
+    subtitle:
+      'El Enjambre está sobrecargando el reactor para lanzar su flota invasora hacia la órbita terrestre.',
+  },
+  {
+    startSec: 24,
+    speaker: 'DIRECTIVA PRIORITARIA // OPERACIÓN OMEGA',
+    title: 'RECUPERA EL REACTOR',
+    subtitle:
+      'Despliegue inmediato. Elimina a los drones de ocupación, derrota al centinela del Enjambre y asegura el núcleo.',
+  },
+];
 
 export const CinematicDirector = () => {
   const mode = useGameStore((state) => state.mode);
@@ -20,10 +62,30 @@ export const CinematicDirector = () => {
   const finishBossVictory = useGameStore((state) => state.finishBossVictory);
 
   const [bootStep, setBootStep] = useState(0);
+  const [introElapsedSec, setIntroElapsedSec] = useState(0);
+
+  const isStoryIntro =
+    cinematicState === 'DEPLOYMENT' && mode === 'CHALLENGE' && currentRound === 1;
 
   // Auto-advance & duration timers
   useEffect(() => {
     if (cinematicState === 'DEPLOYMENT') {
+      if (isStoryIntro) {
+        const startTime = performance.now();
+        let rafId = 0;
+        const tick = () => {
+          const elapsed = (performance.now() - startTime) / 1000;
+          setIntroElapsedSec(elapsed);
+          if (elapsed * 1000 >= INTRO_DURATION_MS) {
+            finishDeploymentCinematic();
+          } else {
+            rafId = requestAnimationFrame(tick);
+          }
+        };
+        rafId = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(rafId);
+      }
+
       const s0 = setTimeout(() => setBootStep(0), 0);
       const s1 = setTimeout(() => setBootStep(1), 500);
       const s2 = setTimeout(() => setBootStep(2), 1100);
@@ -44,19 +106,32 @@ export const CinematicDirector = () => {
     if (cinematicState === 'BOSS_INTRO') {
       const finishTimer = setTimeout(() => {
         finishBossIntro();
-      }, 3400);
+      }, 3600);
       return () => clearTimeout(finishTimer);
     }
 
     if (cinematicState === 'BOSS_VICTORY') {
       const finishTimer = setTimeout(() => {
         finishBossVictory();
-      }, 2400);
+      }, 2800);
       return () => clearTimeout(finishTimer);
     }
-  }, [cinematicState, finishBossIntro, finishDeploymentCinematic, finishBossVictory]);
+  }, [
+    cinematicState,
+    isStoryIntro,
+    finishBossIntro,
+    finishDeploymentCinematic,
+    finishBossVictory,
+  ]);
 
-  // Skip controls (Space or Gamepad A)
+  const handleSkip = () => {
+    playSound('ui');
+    if (cinematicState === 'DEPLOYMENT') finishDeploymentCinematic();
+    else if (cinematicState === 'BOSS_INTRO') finishBossIntro();
+    else if (cinematicState === 'BOSS_VICTORY') finishBossVictory();
+  };
+
+  // Skip controls (Space, Enter, or Gamepad A)
   useEffect(() => {
     if (cinematicState === 'NONE') return;
 
@@ -72,7 +147,10 @@ export const CinematicDirector = () => {
     let rafId = 0;
     let wasPressed = false;
     const pollGamepad = () => {
-      const gamepads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+      const gamepads =
+        typeof navigator !== 'undefined' && navigator.getGamepads
+          ? navigator.getGamepads()
+          : [];
       for (let i = 0; i < gamepads.length; i++) {
         const gp = gamepads[i];
         if (gp) {
@@ -104,138 +182,198 @@ export const CinematicDirector = () => {
   const isBossIntro = cinematicState === 'BOSS_INTRO';
   const isDeployment = cinematicState === 'DEPLOYMENT';
   const isBossVictory = cinematicState === 'BOSS_VICTORY';
-  const isFinalCampaignVictory = isBossVictory && mode === 'CHALLENGE' && currentRound >= MAX_LEVELS;
+  const isFinalCampaignVictory =
+    isBossVictory && mode === 'CHALLENGE' && currentRound >= MAX_LEVELS;
+
+  let activeBeat = LEVEL_1_INTRO_BEATS[0];
+  for (const beat of LEVEL_1_INTRO_BEATS) {
+    if (introElapsedSec >= beat.startSec) {
+      activeBeat = beat;
+    }
+  }
+  const introProgressPct = Math.min(100, (introElapsedSec / (INTRO_DURATION_MS / 1000)) * 100);
 
   return (
     <div className="fixed inset-0 z-40 pointer-events-none select-none flex flex-col justify-between overflow-hidden">
       {/* 21:9 Widescreen Cinematic Letterbox Top Bar */}
       <motion.div
-        initial={{ y: -100 }}
+        initial={{ y: -90 }}
         animate={{ y: 0 }}
-        exit={{ y: -100 }}
+        exit={{ y: -90 }}
         transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-        className="w-full h-16 sm:h-20 bg-slate-950/95 border-b border-cyan-500/30 flex items-center justify-between px-8 text-[11px] font-mono tracking-[0.25em]"
+        className="w-full h-14 sm:h-16 bg-[#040b16]/95 border-b border-cyan-400/25 flex items-center justify-between px-4 sm:px-8 text-[10px] sm:text-[11px] font-mono tracking-[0.22em]"
       >
-        <div className="flex items-center gap-2.5">
-          <span className={`w-2 h-2 rounded-full ${isBossIntro ? 'bg-rose-500 animate-ping' : 'bg-cyan-400 animate-pulse'}`} />
-          <span className={isBossIntro ? 'text-rose-400 font-bold' : isBossVictory ? 'text-amber-400 font-bold' : 'text-cyan-400 font-bold'}>
-            {isBossIntro ? 'ALERTA DE AMENAZA PRIORITARIA' : isBossVictory ? 'SECTOR ASEGURADO' : 'SECUENCIA DE COMBATE TÁCTICO'}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              isBossIntro ? 'bg-amber-400 animate-ping' : 'bg-cyan-400 animate-pulse'
+            }`}
+          />
+          <span
+            className={`truncate font-bold ${
+              isBossIntro || isBossVictory ? 'text-amber-400' : 'text-cyan-300'
+            }`}
+          >
+            {isBossIntro
+              ? 'ALERTA DE AMENAZA PRIORITARIA'
+              : isBossVictory
+                ? 'SECTOR ASEGURADO'
+                : isStoryIntro
+                  ? 'TRANSMISIÓN TÁCTICA // OPERACIÓN REACTOR OMEGA'
+                  : 'SECUENCIA DE DESPLIEGUE TÁCTICO'}
           </span>
         </div>
 
-        <div className="text-slate-400 hidden sm:flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleSkip}
+          className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#0a1628] hover:bg-cyan-400 hover:text-[#040b16] border border-cyan-400/40 text-cyan-300 text-[10px] font-orbitron font-bold tracking-[0.18em] transition-colors cursor-pointer shrink-0"
+        >
+          <SkipForward size={12} />
           <span>[ESPACIO] / (A) SALTAR</span>
-        </div>
+        </button>
       </motion.div>
 
-      {/* Center Cinematic Action & Title Cards */}
-      <div className="my-auto flex flex-col items-center justify-center p-6 text-center">
+      {/* Center Cinematic Action, Story Subtitles & Title Cards */}
+      <div className="flex-1 flex flex-col items-center justify-end sm:justify-center p-4 sm:p-6 text-center">
         <AnimatePresence mode="wait">
-          {/* 1. Deployment Cockpit Telemetry Boot */}
-          {isDeployment && (
+          {/* 1A. 30-Second Story Intro Subtitles (Level 1 Campaign) */}
+          {isStoryIntro && (
+            <motion.div
+              key={activeBeat.title}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.4 }}
+              className="mt-auto mb-2 sm:mb-4 w-full max-w-2xl px-5 py-4 rounded-xl bg-[#040b16]/82 border border-cyan-400/30 backdrop-blur-md text-left"
+            >
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="text-[10px] font-mono tracking-[0.26em] text-cyan-400 font-bold uppercase">
+                  {activeBeat.speaker}
+                </span>
+                <span className="text-[10px] font-orbitron text-slate-400">
+                  {Math.min(30, Math.floor(introElapsedSec)).toString().padStart(2, '0')}s / 30s
+                </span>
+              </div>
+              <h2 className="text-lg sm:text-2xl font-orbitron font-black text-slate-100 tracking-[0.14em] mb-1.5">
+                {activeBeat.title}
+              </h2>
+              <p className="text-xs sm:text-sm font-mono text-slate-200 leading-relaxed">
+                {activeBeat.subtitle}
+              </p>
+            </motion.div>
+          )}
+
+          {/* 1B. Standard Tactical Deployment Boot (Levels 2+ / Wave Mode) */}
+          {isDeployment && !isStoryIntro && (
             <motion.div
               key="deployment"
-              initial={{ opacity: 0, scale: 0.9 }}
+              initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.05 }}
-              transition={{ duration: 0.35 }}
-              className="flex flex-col items-center gap-4 max-w-lg p-6 rounded-2xl bg-slate-950/70 border border-cyan-500/40 backdrop-blur-md shadow-[0_0_40px_rgba(6,182,212,0.3)]"
+              exit={{ opacity: 0, scale: 1.04 }}
+              transition={{ duration: 0.3 }}
+              className="flex flex-col items-center gap-3.5 max-w-lg p-5 sm:p-6 rounded-xl bg-[#0a1628]/88 border border-cyan-400/35 backdrop-blur-md"
             >
-              <div className="p-3 rounded-xl bg-cyan-950/80 border border-cyan-400 text-cyan-400 shadow-[0_0_20px_#22d3ee]">
-                <Crosshair size={32} className="animate-spin" style={{ animationDuration: '6s' }} />
+              <div className="p-2.5 rounded-lg bg-cyan-400/12 border border-cyan-400/50 text-cyan-300">
+                <Crosshair size={28} className="animate-spin" style={{ animationDuration: '6s' }} />
               </div>
 
               <div>
-                <div className="text-xs font-mono font-bold tracking-[0.35em] text-cyan-400 uppercase">
-                  INFILTRACIÓN ORBITAL // COCKPIT MK-V
+                <div className="text-[10px] font-mono font-bold tracking-[0.32em] text-cyan-400 uppercase">
+                  DESPLIEGUE TÁCTICO // VANGUARD MK-IV
                 </div>
-                <h2 className="text-3xl sm:text-4xl font-orbitron font-black text-white tracking-[0.15em] mt-1">
-                  PREPARADO PARA EL DESPLIEGUE
+                <h2 className="text-2xl sm:text-3xl font-orbitron font-black text-slate-100 tracking-[0.14em] mt-1">
+                  SISTEMA PTZ EN LÍNEA
                 </h2>
               </div>
 
-              {/* Sequential Telemetry Checkpoints */}
-              <div className="w-full space-y-2 font-mono text-xs text-left bg-slate-900/60 p-4 rounded-xl border border-slate-800">
-                <div className={`flex items-center gap-2 transition-opacity ${bootStep >= 1 ? 'opacity-100 text-emerald-400' : 'opacity-30 text-slate-500'}`}>
-                  <CheckCircle2 size={16} />
-                  <span>SISTEMA DE VISIÓN PTZ: CALIBRADO (100%)</span>
+              <div className="w-full space-y-1.5 font-mono text-xs text-left bg-[#040b16]/75 p-3.5 rounded-lg border border-cyan-400/20">
+                <div
+                  className={`flex items-center gap-2 transition-opacity ${
+                    bootStep >= 1 ? 'opacity-100 text-cyan-300' : 'opacity-30 text-slate-500'
+                  }`}
+                >
+                  <CheckCircle2 size={15} />
+                  <span>ÓPTICA PTZ: CALIBRADA (100%)</span>
                 </div>
-                <div className={`flex items-center gap-2 transition-opacity ${bootStep >= 2 ? 'opacity-100 text-emerald-400' : 'opacity-30 text-slate-500'}`}>
-                  <CheckCircle2 size={16} />
-                  <span>PROPULSORES VECTORIALES: IGNICIÓN LISTA</span>
+                <div
+                  className={`flex items-center gap-2 transition-opacity ${
+                    bootStep >= 2 ? 'opacity-100 text-cyan-300' : 'opacity-30 text-slate-500'
+                  }`}
+                >
+                  <CheckCircle2 size={15} />
+                  <span>PROPULSORES VECTORIALES: LISTOS</span>
                 </div>
-                <div className={`flex items-center gap-2 transition-opacity ${bootStep >= 3 ? 'opacity-100 text-cyan-300' : 'opacity-30 text-slate-500'}`}>
-                  <Zap size={16} />
-                  <span>BLINDAJE Y ARSENAL DE PLASMA: EN LÍNEA</span>
+                <div
+                  className={`flex items-center gap-2 transition-opacity ${
+                    bootStep >= 3 ? 'opacity-100 text-amber-300' : 'opacity-30 text-slate-500'
+                  }`}
+                >
+                  <Zap size={15} />
+                  <span>ARSENAL DE PLASMA: ACTIVADO</span>
                 </div>
               </div>
             </motion.div>
           )}
 
-          {/* 2. Menacing Boss Introduction Splash Card */}
+          {/* 2. Boss Presentation Card */}
           {isBossIntro && activeBossIntro && (
             <motion.div
               key="boss-intro"
-              initial={{ opacity: 0, scale: 0.85, y: 20 }}
+              initial={{ opacity: 0, scale: 0.9, y: 18 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 1.1, y: -20 }}
-              transition={{ type: 'spring', stiffness: 280, damping: 22 }}
+              exit={{ opacity: 0, scale: 1.06, y: -16 }}
+              transition={{ type: 'spring', stiffness: 280, damping: 24 }}
               className="flex flex-col items-center text-center max-w-2xl"
             >
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-950/80 border border-rose-500/80 text-rose-400 font-mono text-xs font-black tracking-[0.3em] mb-4 shadow-[0_0_20px_rgba(244,63,94,0.5)]">
-                <AlertTriangle size={16} />
-                <span>ADVERTENCIA: TITÁN JEFE CLASE OMEGA</span>
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded bg-amber-950/85 border border-amber-400/70 text-amber-300 font-mono text-[11px] font-bold tracking-[0.28em] mb-3">
+                <AlertTriangle size={15} />
+                <span>AMENAZA PRIORITARIA // ENJAMBRE OMEGA</span>
               </div>
 
-              <h1 className="text-5xl sm:text-7xl font-orbitron font-black tracking-[0.14em] text-transparent bg-clip-text bg-gradient-to-r from-rose-400 via-amber-300 to-red-500 drop-shadow-[0_0_35px_rgba(244,63,94,0.7)] uppercase">
+              <h1 className="text-4xl sm:text-6xl font-orbitron font-black tracking-[0.14em] text-slate-100 drop-shadow-[0_0_24px_rgba(245,158,11,0.45)] uppercase">
                 {activeBossIntro.name}
               </h1>
 
-              <div className="mt-3 px-6 py-2 rounded-xl bg-slate-950/80 border border-rose-500/40 backdrop-blur-md">
-                <p className="text-sm sm:text-base font-mono font-bold tracking-[0.25em] text-amber-200">
+              <div className="mt-3 px-5 py-2.5 rounded-lg bg-[#040b16]/88 border border-amber-400/40 backdrop-blur-md max-w-xl">
+                <p className="text-xs sm:text-sm font-mono font-bold tracking-[0.18em] text-amber-300">
                   {activeBossIntro.subtitle}
                 </p>
-              </div>
-
-              <div className="flex items-center gap-4 mt-6 text-xs font-mono text-slate-300">
-                <span className="px-3 py-1 rounded bg-slate-900 border border-slate-700">
-                  TIER DE COMBATE: {activeBossIntro.tier}
-                </span>
-                <span className="px-3 py-1 rounded bg-slate-900 border border-slate-700">
-                  PUNTO DÉBIL: NÚCLEO FRONTAL (CRIT 2.5X)
-                </span>
+                <p className="mt-1 text-[11px] font-mono text-slate-300">
+                  Unidad comandante desplegada para proteger el reactor. Apunta al núcleo frontal expuesto (CRIT 2.5X).
+                </p>
               </div>
             </motion.div>
           )}
 
-          {/* 3. Boss Victory Slow-Mo Screen */}
+          {/* 3. Boss Victory Slow-Mo Scene */}
           {isBossVictory && (
             <motion.div
               key="boss-victory"
-              initial={{ opacity: 0, scale: 0.9, y: 15 }}
+              initial={{ opacity: 0, scale: 0.92, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 1.05 }}
+              exit={{ opacity: 0, scale: 1.04 }}
               transition={{ duration: 0.3 }}
-              className="flex flex-col items-center text-center max-w-xl p-8 rounded-2xl bg-slate-950/80 border border-amber-400/80 backdrop-blur-md shadow-[0_0_50px_rgba(251,191,36,0.4)]"
+              className="flex flex-col items-center text-center max-w-xl p-6 sm:p-8 rounded-xl bg-[#0a1628]/90 border border-cyan-400/50 backdrop-blur-md"
             >
-              <div className="p-3.5 rounded-2xl bg-amber-500/20 border border-amber-400 text-amber-400 shadow-[0_0_25px_#f59e0b] mb-4">
-                <Award size={40} />
+              <div className="p-3 rounded-xl bg-cyan-400/15 border border-cyan-400/60 text-cyan-300 mb-3">
+                <Award size={36} />
               </div>
 
-              <div className="text-xs font-mono font-bold tracking-[0.35em] text-amber-400 uppercase">
+              <div className="text-[10px] font-mono font-bold tracking-[0.32em] text-cyan-400 uppercase">
                 {isFinalCampaignVictory
-                  ? 'CAMPAÑA COMPLETADA // ALIANZA VICTORIOSA'
-                  : 'VICTORIA TÁCTICA // AMENAZA NEUTRALIZADA'}
+                  ? 'CAMPAÑA COMPLETADA // FLOTA OMEGA DETENIDA'
+                  : 'REACTOR ESTABILIZADO // AMENAZA NEUTRALIZADA'}
               </div>
 
-              <h2 className="text-4xl sm:text-5xl font-orbitron font-black text-white tracking-[0.14em] mt-1">
-                {isFinalCampaignVictory ? 'VICTORIA SUPREMA' : 'TITÁN DESTRUIDO'}
+              <h2 className="text-3xl sm:text-5xl font-orbitron font-black text-slate-100 tracking-[0.14em] mt-1">
+                {isFinalCampaignVictory ? 'VICTORIA FINAL' : 'JEFE NEUTRALIZADO'}
               </h2>
 
-              <p className="mt-3 text-xs sm:text-sm font-mono text-amber-200/90 tracking-wide">
+              <p className="mt-2.5 text-xs sm:text-sm font-mono text-slate-300 tracking-wide">
                 {isFinalCampaignVictory
-                  ? 'SECTOR OMEGA LIBERADO · VICTORIA FINAL DE LA FEDERACIÓN'
-                  : 'GRIETA ESPACIAL ESTABILIZADA · ATRAVIESA EL PORTAL DIMENSIONAL'}
+                  ? 'El Enjambre Omega ha sido expulsado del sector. La Tierra está a salvo.'
+                  : 'Señal de lanzamiento bloqueada. Atraviesa el portal táctico para continuar el avance.'}
               </p>
             </motion.div>
           )}
@@ -244,19 +382,28 @@ export const CinematicDirector = () => {
 
       {/* 21:9 Widescreen Cinematic Letterbox Bottom Bar */}
       <motion.div
-        initial={{ y: 100 }}
+        initial={{ y: 90 }}
         animate={{ y: 0 }}
-        exit={{ y: 100 }}
+        exit={{ y: 90 }}
         transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-        className="w-full h-16 sm:h-20 bg-slate-950/95 border-t border-cyan-500/30 flex items-center justify-between px-8 text-[11px] font-mono tracking-[0.25em]"
+        className="relative w-full h-14 sm:h-16 bg-[#040b16]/95 border-t border-cyan-400/25 flex items-center justify-between px-4 sm:px-8 text-[10px] sm:text-[11px] font-mono tracking-[0.22em]"
       >
-        <div className="text-slate-500 font-bold flex items-center gap-2">
-          <Radio size={14} className="text-cyan-400 animate-pulse" />
-          <span>CANAL DE COMUNICACIÓN // ALMIRANTAL 01</span>
+        {isStoryIntro && (
+          <div className="absolute top-0 left-0 right-0 h-0.5 bg-slate-800">
+            <div
+              className="h-full bg-cyan-400 transition-[width] duration-100"
+              style={{ width: `${introProgressPct}%` }}
+            />
+          </div>
+        )}
+
+        <div className="text-slate-400 font-bold flex items-center gap-2">
+          <Radio size={13} className="text-cyan-400 animate-pulse" />
+          <span>CANAL TÁCTICO // VANGUARD 01</span>
         </div>
 
         <div className="text-cyan-400 font-bold">
-          <span>SISTEMA EN DIRECTO</span>
+          <span>ENLACE PTZ ACTIVO</span>
         </div>
       </motion.div>
     </div>

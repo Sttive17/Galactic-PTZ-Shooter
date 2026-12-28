@@ -897,7 +897,7 @@ export const useGameStore = create<GameState>((set) => ({
     SceneState.isReloading = false;
     SceneState.reloadProgress = 0;
 
-    const shouldDeploy = false;
+    const shouldDeploy = state.mode === 'CHALLENGE' && state.currentRound === 1;
     if (shouldDeploy) {
       playSound('zoom');
       triggerHaptic('dash');
