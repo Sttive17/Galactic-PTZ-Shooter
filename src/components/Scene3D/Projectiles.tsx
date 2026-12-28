@@ -176,6 +176,8 @@ export const Projectiles = () => {
 
   // Pooled Shockwave Rings Refs (declared BEFORE useEffect to satisfy React Compiler immutability rules)
   const shockwaveMeshes = useRef<(THREE.Mesh | null)[]>([]);
+  const explosionLightRef = useRef<THREE.PointLight>(null);
+  const explosionLightLifeRef = useRef(0);
   const shockwaveSlots = useRef<ShockwaveSlot[]>(
     Array.from({ length: MAX_SHOCKWAVES }, () => ({
       active: false,
@@ -258,6 +260,11 @@ export const Projectiles = () => {
     }
     if (particlesMesh.current) {
       particlesMesh.current.instanceMatrix.needsUpdate = true;
+    }
+    if (explosionLightRef.current) {
+      explosionLightRef.current.position.copy(position);
+      explosionLightRef.current.intensity = countTotal >= 25 ? 26 : 14;
+      explosionLightLifeRef.current = 0.22;
     }
   };
 
@@ -481,6 +488,12 @@ export const Projectiles = () => {
     if (storeState.isPaused) return;
 
     const dt = Math.min(delta, 0.05);
+
+    // Decay pooled dynamic explosion flash light
+    if (explosionLightLifeRef.current > 0 && explosionLightRef.current) {
+      explosionLightLifeRef.current = Math.max(0, explosionLightLifeRef.current - dt);
+      explosionLightRef.current.intensity = (explosionLightLifeRef.current / 0.22) * 26;
+    }
 
     const resolveTargetKill = (killed: Target, empStacks: number) => {
       killed.active = false;
@@ -1176,6 +1189,15 @@ export const Projectiles = () => {
         <sphereGeometry args={[0.45, 12, 12]} />
         <meshBasicMaterial color="#ff2a55" toneMapped={false} />
       </instancedMesh>
+
+      {/* Single Pooled Dynamic Explosion Flash Light (Zero extra light bloat) */}
+      <pointLight
+        ref={explosionLightRef}
+        intensity={0}
+        distance={26}
+        decay={1.8}
+        color="#f59e0b"
+      />
 
       {/* Pooled Shockwave Explosion Rings */}
       {SHOCKWAVE_INDICES.map((idx) => (

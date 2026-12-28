@@ -25,6 +25,8 @@ export const UndergroundLabWorld = ({
   const reactorCoreRef = useRef<THREE.Mesh>(null);
   const reactorRing1Ref = useRef<THREE.Mesh>(null);
   const reactorRing2Ref = useRef<THREE.Mesh>(null);
+  const beaconMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const dishRefs = useRef<(THREE.Group | null)[]>([]);
 
   const { girderInstances, strutInstances, floodInstances, chevronInstances } = useMemo(() => {
     const girders: InstanceTransform[] = [];
@@ -101,6 +103,13 @@ export const UndergroundLabWorld = ({
       reactorRing2Ref.current.rotation.z -= 0.016;
       reactorRing2Ref.current.rotation.x += 0.012;
     }
+    if (beaconMatRef.current) {
+      beaconMatRef.current.opacity = 0.35 + Math.max(0, Math.sin(t * 3.2)) * 0.65;
+    }
+    for (let i = 0; i < dishRefs.current.length; i++) {
+      const dish = dishRefs.current[i];
+      if (dish) dish.rotation.y = Math.sin(t * 0.42 + i * 1.6) * 0.7;
+    }
   });
 
   return (
@@ -153,7 +162,7 @@ export const UndergroundLabWorld = ({
         <ModelProp key={`scol-${scx}`} modelKey="HANGAR_COLUMN" scale={5.0} position={[scx, 0, 66]} />
       ))}
 
-      {/* Perimeter Catwalk Gantries (x: ±70m) — Structural framing & clean cyan/amber trim */}
+      {/* Perimeter Catwalk Gantries (x: ±70m) — Structural framing, rotating telemetry dishes & emergency beacons */}
       {[-70, 70].map((gx, gIdx) => (
         <group key={`gantry-${gx}`} position={[gx, 6.0, -10]}>
           <mesh material={wallMat}>
@@ -162,7 +171,23 @@ export const UndergroundLabWorld = ({
           <mesh position={[gx > 0 ? -2.2 : 2.2, 0.65, 0]} material={gIdx === 0 ? primaryGlowMat : secondaryGlowMat}>
             <boxGeometry args={[0.08, 0.55, 118]} />
           </mesh>
+          <group
+            ref={(el) => {
+              dishRefs.current[gIdx] = el;
+            }}
+            position={[0, 1.25, -24]}
+          >
+            <ModelProp modelKey="SATELLITE_DISH" scale={0.95} />
+          </group>
         </group>
+      ))}
+
+      {/* Emergency Amber Blast-Gate Status Beacons */}
+      {[-14, 14].map((bx) => (
+        <mesh key={`gate-beacon-${bx}`} position={[bx, 11.5, -83.5]}>
+          <boxGeometry args={[1.4, 0.35, 0.35]} />
+          <meshBasicMaterial ref={bx === -14 ? beaconMatRef : undefined} color="#f59e0b" transparent opacity={0.85} toneMapped={false} />
+        </mesh>
       ))}
 
       {/* Perimeter Access Stairs & Modular Floor Plates */}

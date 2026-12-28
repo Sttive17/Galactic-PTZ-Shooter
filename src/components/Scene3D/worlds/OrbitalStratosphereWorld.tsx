@@ -75,6 +75,7 @@ export const OrbitalStratosphereWorld = ({
   const earthRef = useRef<THREE.Mesh>(null);
   const cloudsRef = useRef<THREE.Mesh>(null);
   const buoyRefs = useRef<(THREE.Group | null)[]>([]);
+  const focalRingRef = useRef<THREE.Group>(null);
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -87,6 +88,9 @@ export const OrbitalStratosphereWorld = ({
       b.rotation.x += dt * 0.8;
       b.rotation.y += dt * 1.2;
       b.position.y = ORBITAL_BUOYS[i].y + Math.sin(t * 1.6 + i) * 1.2;
+    }
+    if (focalRingRef.current) {
+      focalRingRef.current.rotation.z += dt * 0.18;
     }
   });
 
@@ -216,9 +220,9 @@ export const OrbitalStratosphereWorld = ({
         <ModelProp modelKey="SATELLITE_LARGE" scale={3.6} position={[66, 14, -56]} rotation={[0.4, -0.75, 0]} />
       </group>
 
-      {/* CHAPTER IV FOCAL POINT: High-Orbit Telemetry Ring Framing the Curved Earth Horizon */}
+      {/* CHAPTER IV FOCAL POINT: Animated High-Orbit Telemetry Ring Framing the Curved Earth Horizon */}
       <hemisphereLight args={['#38bdf8', '#040b16', 0.6]} />
-      <group position={[0, 10, -64]}>
+      <group ref={focalRingRef} position={[0, 10, -64]}>
         <mesh>
           <torusGeometry args={[8.5, 0.24, 10, 48]} />
           <meshBasicMaterial color="#22d3ee" transparent opacity={0.75} toneMapped={false} />

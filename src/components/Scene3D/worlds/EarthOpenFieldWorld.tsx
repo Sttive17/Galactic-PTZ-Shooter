@@ -70,6 +70,7 @@ export const EarthOpenFieldWorld = ({ theme }: { theme: MapTheme }) => {
   const rotorRefs = useRef<(THREE.Group | null)[]>([]);
   const cloudRefs = useRef<(THREE.Group | null)[]>([]);
   const dishRefs = useRef<(THREE.Group | null)[]>([]);
+  const flybyRef = useRef<THREE.Group>(null);
 
   const skyShaderArgs = useMemo<THREE.ShaderMaterialParameters>(
     () => ({
@@ -113,6 +114,16 @@ export const EarthOpenFieldWorld = ({ theme }: { theme: MapTheme }) => {
     for (let i = 0; i < dishRefs.current.length; i++) {
       const d = dishRefs.current[i];
       if (d) d.rotation.y = (EARTH_DISHES[i]?.rotY ?? 0) + Math.sin(t * 0.35 + i) * 0.35;
+    }
+    if (flybyRef.current) {
+      const ang = t * 0.14;
+      flybyRef.current.position.set(
+        Math.cos(ang) * 98,
+        38 + Math.sin(t * 0.6) * 2.5,
+        Math.sin(ang) * 98 + ARENA_CENTER_Z
+      );
+      flybyRef.current.rotation.y = -ang;
+      flybyRef.current.rotation.z = 0.22;
     }
   });
 
@@ -294,6 +305,10 @@ export const EarthOpenFieldWorld = ({ theme }: { theme: MapTheme }) => {
         </mesh>
         <pointLight position={[0, 8, 2]} intensity={24} distance={48} decay={1.7} color="#22d3ee" />
         <pointLight position={[0, 4, 4]} intensity={10} distance={24} decay={1.8} color="#f59e0b" />
+      </group>
+      {/* Distant High-Altitude Allied Patrol Flyby */}
+      <group ref={flybyRef} position={[98, 38, ARENA_CENTER_Z]}>
+        <ModelProp modelKey="FIGHTER_INTERCEPTOR" scale={0.95} />
       </group>
     </group>
   );

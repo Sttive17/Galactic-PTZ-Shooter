@@ -23,6 +23,7 @@ export const RocketLaunchWorld = ({
   const skyMatRef = useRef<THREE.ShaderMaterial>(null);
   const steamRefs = useRef<(THREE.Mesh | null)[]>([]);
   const strobeRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
+  const patrolRoverRef = useRef<THREE.Group>(null);
 
   const skyShaderArgs = useMemo<THREE.ShaderMaterialParameters>(
     () => ({
@@ -63,6 +64,11 @@ export const RocketLaunchWorld = ({
     for (let i = 0; i < strobeRefs.current.length; i++) {
       const mat = strobeRefs.current[i];
       if (mat) mat.opacity = blink;
+    }
+    if (patrolRoverRef.current) {
+      const cycle = Math.sin(t * 0.18);
+      patrolRoverRef.current.position.x = cycle * 44;
+      patrolRoverRef.current.rotation.y = Math.cos(t * 0.18) >= 0 ? Math.PI / 2 : -Math.PI / 2;
     }
   });
 
@@ -209,6 +215,10 @@ export const RocketLaunchWorld = ({
       <hemisphereLight args={['#38bdf8', '#1c1917', 0.55]} />
       <pointLight position={[0, 10, -76]} intensity={55} distance={75} decay={1.5} color="#f59e0b" />
       <pointLight position={[0, 26, -78]} intensity={30} distance={60} decay={1.6} color="#22d3ee" />
+      {/* Animated Cosmodrome Perimeter Logistics Rover */}
+      <group ref={patrolRoverRef} position={[0, 0.05, 42]} rotation={[0, Math.PI / 2, 0]}>
+        <ModelProp modelKey="ROVER" scale={2.2} position={[0, 0, 0]} />
+      </group>
     </group>
   );
 };
