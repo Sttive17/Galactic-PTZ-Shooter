@@ -33,30 +33,22 @@ export const RoundTransition = () => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-md font-mono pointer-events-auto"
+      className="absolute inset-0 z-40 flex items-center justify-center bg-[#040b16]/88 backdrop-blur-md font-mono pointer-events-auto p-3 sm:p-6 overflow-y-auto"
     >
-      {/* Flashbang effect */}
       <motion.div 
-         initial={{ opacity: 1 }} 
-         animate={{ opacity: 0 }} 
-         transition={{ duration: 0.5, ease: 'easeOut' }}
-         className="absolute inset-0 bg-white z-50 pointer-events-none"
-      />
-
-      <motion.div 
-        initial={{ scale: 0.9, y: 50 }}
+        initial={{ scale: 0.95, y: 20 }}
         animate={{ scale: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-        className="glass-panel p-8 tech-border bg-slate-900/90 border border-cyan-500/50 shadow-[0_0_50px_rgba(8,145,178,0.3)] max-w-lg w-full text-center"
+        transition={{ duration: 0.25, ease: 'easeOut' }}
+        className="glass-panel p-6 sm:p-8 tech-border bg-[#0a1628]/92 border border-cyan-400/40 max-w-lg w-full max-h-[92dvh] overflow-y-auto text-center"
       >
-        <div className="flex justify-center mb-4">
-          <ShieldAlert size={48} className="text-cyan-400 drop-shadow-[0_0_15px_rgba(34,211,238,0.8)]" />
+        <div className="flex justify-center mb-3">
+          <ShieldAlert size={38} className="text-cyan-400" />
         </div>
         
-        <h2 className="text-xl text-slate-400 font-bold tracking-[0.4em] mb-2">
-          {isWaveMode ? 'SUPERVIVENCIA POR OLEADAS' : 'SISTEMA PTZ'}
+        <h2 className="text-xs text-cyan-400 font-bold tracking-[0.35em] mb-1">
+          {isWaveMode ? 'SUPERVIVENCIA POR OLEADAS' : 'SISTEMA TÁCTICO PTZ'}
         </h2>
-        <h1 className="text-3xl font-orbitron font-black text-transparent bg-clip-text bg-gradient-to-b from-cyan-200 to-cyan-600 mb-6 tracking-widest">
+        <h1 className="text-2xl sm:text-3xl font-orbitron font-black text-slate-100 mb-5 tracking-[0.14em]">
           {isWaveMode
             ? `OLEADA ${currentRound} SUPERADA`
             : isCampaignFinished
@@ -95,8 +87,9 @@ export const RoundTransition = () => {
         <div className="flex flex-col gap-3">
           {!isCampaignFinished ? (
             <button 
+              type="button"
               onClick={() => { playSound('ui'); nextRound(); }}
-              className="w-full py-3 bg-cyan-950/40 hover:bg-cyan-900 text-cyan-400 font-bold tracking-[0.2em] border border-cyan-800 hover:border-cyan-400 transition-colors flex items-center justify-center gap-2"
+              className="w-full py-3 bg-cyan-400 hover:bg-cyan-300 text-[#040b16] font-orbitron font-black text-xs tracking-[0.2em] tech-border transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <Play size={16} /> {isWaveMode ? `SIGUIENTE OLEADA (${nextWave})` : 'SIGUIENTE NIVEL'}
             </button>

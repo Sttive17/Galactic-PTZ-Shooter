@@ -27,20 +27,20 @@ export const WaveBanner = () => {
           transition={{ duration: 0.25 }}
           className="fixed top-14 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex flex-col items-center text-center"
         >
-          <div className="px-5 py-2 rounded-lg bg-slate-950/80 backdrop-blur-md border border-white/10 shadow-[0_4px_20px_rgba(0,0,0,0.5)] flex items-center gap-3">
+          <div className="px-5 py-2 rounded-lg bg-[#0a1628]/90 backdrop-blur-md border border-cyan-400/30 flex items-center gap-3">
             {waveBanner.isBoss ? (
-              <Skull size={18} className="text-rose-400" />
+              <Skull size={17} className="text-amber-400" />
             ) : (
-              <Zap size={18} className="text-cyan-400" />
+              <Zap size={17} className="text-cyan-400" />
             )}
             <span
-              className={`text-lg md:text-xl font-orbitron font-black tracking-[0.16em] ${
-                waveBanner.isBoss ? 'text-rose-300' : 'text-cyan-300'
+              className={`text-base sm:text-lg font-orbitron font-black tracking-[0.16em] ${
+                waveBanner.isBoss ? 'text-amber-300' : 'text-cyan-300'
               }`}
             >
               OLEADA {waveBanner.wave}
             </span>
-            <span className="text-[10px] font-mono text-slate-400 tracking-wider">
+            <span className="hidden sm:inline text-[10px] font-mono text-slate-300 tracking-wider">
               {waveBanner.isBoss ? '· AMENAZA JEFE' : '· ENEMIGOS ENTRANTES'} · {sectorName}
             </span>
           </div>
