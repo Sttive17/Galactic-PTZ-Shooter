@@ -19,6 +19,8 @@ export const PTZCamera = () => {
   const bobPhaseRef = useRef(0);
   const deployYRef = useRef(42);
   const introStartRef = useRef<number | null>(null);
+  const localShakeRef = useRef(0);
+  const muzzleSyncFrameRef = useRef(0);
   const landingThudPlayedRef = useRef(false);
   const baseFov = useGameStore((state) =>
     THREE.MathUtils.clamp(state.preferences?.fov ?? 68, 55, 90)
@@ -255,25 +257,27 @@ export const PTZCamera = () => {
       SceneState.playerPosition.z
     );
 
-    // 4. Screen Shake Logic (crisp, moderate, damped to stay comfortable at 60fps)
-    if (cameraShake > 0) {
+    // 4. Screen Shake Logic (local ref decay eliminates 60Hz Zustand setState churn)
+    if (cameraShake > localShakeRef.current) {
+      localShakeRef.current = Math.min(cameraShake, 0.72);
+    }
+    if (localShakeRef.current > 0) {
       if (preferences?.cameraShake ?? true) {
-        const clampedShake = Math.min(cameraShake, 0.72);
+        const s = localShakeRef.current;
         _shakeOffset.set(
-          (Math.random() - 0.5) * clampedShake * 0.28,
-          (Math.random() - 0.5) * clampedShake * 0.28,
-          (Math.random() - 0.5) * clampedShake * 0.2
+          (Math.random() - 0.5) * s * 0.28,
+          (Math.random() - 0.5) * s * 0.28,
+          (Math.random() - 0.5) * s * 0.2
         );
         cameraRef.current.position.add(_shakeOffset);
 
-        const newShake = cameraShake - clampedDelta * 3.8;
-        if (newShake <= 0) {
+        localShakeRef.current = Math.max(0, localShakeRef.current - clampedDelta * 3.8);
+        if (localShakeRef.current <= 0 && cameraShake > 0) {
           useGameStore.setState({ cameraShake: 0 });
-        } else {
-          useGameStore.setState({ cameraShake: newShake });
         }
       } else {
-        useGameStore.setState({ cameraShake: 0 });
+        localShakeRef.current = 0;
+        if (cameraShake > 0) useGameStore.setState({ cameraShake: 0 });
       }
     }
 
@@ -334,9 +338,9 @@ export const PTZCamera = () => {
           muzzleLightRef.current.intensity = flashVisible ? 6 : 0;
         }
 
-        // Track exact 3D world coordinates of the rifle muzzle tip on the current frame
-        cameraRef.current.updateMatrixWorld(true);
-        if (muzzleRef.current) {
+        // Track 3D world coordinates of the rifle muzzle only when firing or every 4th frame
+        muzzleSyncFrameRef.current = (muzzleSyncFrameRef.current + 1) & 3;
+        if (muzzleRef.current && (recoil > 0.05 || muzzleSyncFrameRef.current === 0)) {
           muzzleRef.current.getWorldPosition(SceneState.muzzlePosition);
         }
       } else if (muzzleLightRef.current) {

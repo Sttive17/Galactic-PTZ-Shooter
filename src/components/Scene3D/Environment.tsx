@@ -7,7 +7,6 @@ import { useGameStore } from '../../game/gameState';
 import { getArmorTextures, getCrateTextures, getFloorTextures } from '../../game/proceduralTextures';
 import type { MapTheme, WeatherStyle } from '../../types/game';
 import { SpaceBackdrop } from './SpaceBackdrop';
-import { MenuShowcase } from './MenuShowcase';
 import {
   LivingAirborneFlock,
   LivingElectricArcs,
@@ -399,10 +398,6 @@ export const Environment = ({ dustScale = 1 }: { dustScale?: number }) => {
   });
 
   const weatherVisual = getWeatherVisual(theme.weather, theme);
-
-  if (mode === 'MENU') {
-    return <MenuShowcase />;
-  }
   const isDeepSpace = theme.skyMode === 'DEEP_SPACE';
   const isEarthDay = theme.skyMode === 'EARTH_DAY';
 

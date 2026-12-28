@@ -41,7 +41,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsConfig> = {
     dustCount: 50,
     antialias: false,
     brightness: 1.0,
-    autoQuality: false,
+    autoQuality: true,
   },
   MEDIUM: {
     preset: 'MEDIUM',
@@ -54,7 +54,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsConfig> = {
     dustCount: 180,
     antialias: true,
     brightness: 1.0,
-    autoQuality: false,
+    autoQuality: true,
   },
   HIGH: {
     preset: 'HIGH',
@@ -67,7 +67,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsConfig> = {
     dustCount: 380,
     antialias: true,
     brightness: 1.0,
-    autoQuality: false,
+    autoQuality: true,
   },
   CUSTOM: {
     preset: 'CUSTOM',
@@ -80,7 +80,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsConfig> = {
     dustCount: 180,
     antialias: true,
     brightness: 1.0,
-    autoQuality: false,
+    autoQuality: true,
   },
 };
 
@@ -307,7 +307,7 @@ export function loadSavedGraphicsConfig(): GraphicsConfig {
             dpr: Math.min(1.5, Math.max(0.75, rawDpr)),
             shadowMapSize: rawShadowSize >= 1024 ? 1024 : 512,
             brightness: Math.min(1.5, Math.max(0.5, rawBrightness)),
-            autoQuality: typeof parsed.autoQuality === 'boolean' ? parsed.autoQuality : false,
+            autoQuality: typeof parsed.autoQuality === 'boolean' ? parsed.autoQuality : true,
           };
           merged.preset = resolveGraphicsPreset(merged);
           return merged;

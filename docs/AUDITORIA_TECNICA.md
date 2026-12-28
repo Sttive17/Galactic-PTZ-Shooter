@@ -62,3 +62,23 @@ Resultado verificado con `npm run build` (`tsc -b && vite build`):
 1. **WebGL 2.0 obligatorio:** Los shaders de cúpula/nebulosa, iluminación PBR e `InstancedMesh` requieren un navegador con aceleración WebGL 2.0 activa.
 2. **Mando Xbox / Gamepad API:** La lógica de lectura y navegación (`useGamepad.ts`, `useGamepadMenu.ts`, `InputManager.tsx`) está implementada y validada contra entradas parciales/virtuales, pero la API estándar del navegador requiere foco de ventana y un controlador físico conectado para verificar vibración háptica y respuesta analógica real (en entornos CI headless sin hardware físico conectado, la verificación se realiza mediante pruebas automatizadas de teclado, ratón y táctil).
 3. **Capacitor Android:** `@capacitor/android` está incluido en `package.json` como base de empaquetado móvil, siendo el navegador web de escritorio y móvil el objetivo principal verificado en la suite E2E.
+
+---
+
+## Rescate de Rendimiento y Telemetría Real (`rescate-rendimiento`)
+
+Mediciones ejecutadas en Chromium headless con **SwiftShader WebGL (software CPU, peor caso de GPU integrada/modesta)** a `1280×720`:
+
+| Escenario | Métrica | Antes | Después | Mejora Real |
+| :--- | :--- | :---: | :---: | :--- |
+| **Menú Principal** | Draw Calls / Geometrías / Texturas | Arena completa montada | **8 calls / 8 geos / 2 tex** | Sistemas de combate desmontados en menú |
+| **Menú Principal** | Tiempo medio de frame / Heap JS | `75.11 ms` / `19.76 MB` | **`68.17 ms` / `17.02 MB`** | `-9.2%` frame time, `-13.9%` heap |
+| **Combate Nv. 1** | Heap JS / Calidad Adaptativa | `29.08 MB` (autoQuality off) | **`27.52 MB` (`dpr 0.85`, `far 380m`)** | Escalado automático activo en tiempo real |
+| **Juego en Pausa** | Heap JS / Frameloop WebGL | `30.97 MB` (render activo) | **`20.47 MB` (`frameloop: never`)** | `-33.9%` heap, 0% carga GPU en pausa |
+
+### Optimizaciones Clave Aplicadas
+- **Arquitectura de renderizado consciente de modo (`GameEngine.tsx`):** En `MENU` solo se montan `PTZCamera` + `MenuShowcase` (0 sistemas de combate, 0 texturas de arena, 0 HDRI). `frameloop="never"` detiene el GPU en pausa, ajustes, armería, pantallas estáticas (`GAMEOVER`, `LEVEL_MAP`, `VICTORY`) y cuando la pestaña está oculta (`visibilitychange`).
+- **Ajustes honestos y calidad adaptativa automática (`graphicsSettings.ts`, `GameEngine.tsx`):** `gl.antialias` conectado a `graphics.antialias`; `autoQuality` activo por defecto escalando `dpr`, partículas (`dustScale`) y distancia de dibujado (`camera.far`) automáticamente con recuperación al superar 52 FPS.
+- **Eliminación de escrituras Zustand a 60 Hz (`GameManager.tsx`, `PTZCamera.tsx`):** Temporizador agrupado a 4 Hz, decaimiento de `cameraShake` en ref local y lectura de `muzzlePosition` sin `updateMatrixWorld(true)` cada frame.
+- **Normalización `THREE.Box3` (`modelLoader.ts`) y reducción de luces (`EarthOpenFieldWorld.tsx`):** Registro de dimensiones reales (`boundingSize`) al cargar cada `.glb` y eliminación de 6 `pointLight` decorativos redundantes.
+- **Suite E2E de rendimiento (`tests/e2e/tiers/perf.mjs`):** Validación automatizada (`node tests/e2e/run.mjs --tier=perf`) de draw calls en menú (`<= 30`), geometrías (`<= 60`) y presupuesto de combate (`<= 400` draw calls).

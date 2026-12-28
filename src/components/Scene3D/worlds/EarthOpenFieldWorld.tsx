@@ -243,11 +243,10 @@ export const EarthOpenFieldWorld = ({ theme }: { theme: MapTheme }) => {
         </group>
       ))}
 
-      {/* 6 Bioluminescent Quartz Crystal Formations */}
+      {/* 6 Bioluminescent Quartz Crystal Formations (emissive without redundant pointLights) */}
       {EARTH_CRYSTALS.map((cry, i) => (
         <group key={`crystal-${i}`} position={[cry.x, 0, cry.z]} rotation={[0, cry.rotY, 0]}>
           <ModelProp modelKey="CRYSTAL_CLUSTER" scale={2.2} position={[0, 0, 0]} />
-          <pointLight color={theme.primaryGlow} intensity={1.8} distance={14} decay={2} position={[0, 1.8, 0]} />
         </group>
       ))}
 

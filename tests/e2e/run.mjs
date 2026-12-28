@@ -134,6 +134,11 @@ async function loadTierSuites(tier) {
     suites.push({ name: 'smoke', tests: mod.tests });
     return suites;
   }
+  if (tier === 'perf') {
+    const mod = await import('./tiers/perf.mjs');
+    suites.push({ name: 'perf', tests: mod.tests });
+    return suites;
+  }
   if (tier === '1' || tier === 'all') {
     const mod = await import('./tiers/tier1-features.mjs');
     suites.push({ name: 'tier1-features', tests: mod.tests });

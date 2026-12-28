@@ -40,6 +40,7 @@ export const GameManager = () => {
   const setActiveBiomeEvent = useGameStore((state) => state.setActiveBiomeEvent);
 
   const checking = useRef(false);
+  const timeAccumRef = useRef(0);
   const shieldRegenAccumRef = useRef(0);
   const audioTickAccumRef = useRef(0);
   const prevHasBossRef = useRef(false);
@@ -61,9 +62,16 @@ export const GameManager = () => {
 
   useFrame((_state, delta) => {
     const dt = Math.min(delta, 0.05);
-    // Drive game timer cleanly within the Three.js loop
+    // Drive game timer at 4Hz instead of 60Hz to avoid 60 Zustand store writes/sec
     if (roundState === 'PLAYING' && mode === 'CHALLENGE') {
-      tickTime(dt);
+      timeAccumRef.current += dt;
+      if (timeAccumRef.current >= 0.25) {
+        const chunk = timeAccumRef.current;
+        timeAccumRef.current = 0;
+        tickTime(chunk);
+      }
+    } else {
+      timeAccumRef.current = 0;
     }
 
     const gs = useGameStore.getState();

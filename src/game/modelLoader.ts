@@ -148,11 +148,21 @@ export async function loadModel(key: ModelKey): Promise<THREE.Group> {
 
         gltf.scene.userData.isSkinned = hasArmature;
 
+        // Measure exact real-world dimensions via THREE.Box3 for scale verification
+        const measuredBox = new THREE.Box3().setFromObject(gltf.scene);
+        const measuredSize = new THREE.Vector3();
+        measuredBox.getSize(measuredSize);
+        gltf.scene.userData.boundingSize = {
+          x: measuredSize.x,
+          y: measuredSize.y,
+          z: measuredSize.z,
+          maxDim: Math.max(measuredSize.x, measuredSize.y, measuredSize.z, 0.001),
+        };
+
         // Only auto-center static props; keep character/drone armatures aligned with their rig origin
         if (!hasArmature) {
-          const box = new THREE.Box3().setFromObject(gltf.scene);
           const center = new THREE.Vector3();
-          box.getCenter(center);
+          measuredBox.getCenter(center);
           for (const child of gltf.scene.children) {
             child.position.sub(center);
           }
