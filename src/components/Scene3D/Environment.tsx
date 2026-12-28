@@ -728,6 +728,12 @@ export const Environment = ({ dustScale = 1 }: { dustScale?: number }) => {
         </mesh>
       )}
 
+      {/* Visible Tactical Arena Perimeter Boundary Ring (1 draw call, clear limits in all 5 biomes) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.08, ARENA_CENTER_Z]}>
+        <ringGeometry args={[ARENA_MAX_RADIUS - 0.35, ARENA_MAX_RADIUS + 0.15, 72]} />
+        <meshBasicMaterial color={theme.secondaryGlow} transparent opacity={0.55} toneMapped={false} />
+      </mesh>
+
       {/* Procedural GPU-Instanced Perimeter Structural Bollards (108 instances, 1 draw call) */}
       <ProceduralInstancingLayer theme={theme} />
 
