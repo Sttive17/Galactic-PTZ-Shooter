@@ -13,6 +13,8 @@ export const Crosshair = () => {
 
   const hitmarkerRef = useRef<HTMLDivElement>(null);
   const dmgArcRef = useRef<HTMLDivElement>(null);
+  const reloadRingRef = useRef<SVGSVGElement>(null);
+  const reloadCircleRef = useRef<SVGCircleElement>(null);
   const tickLeftRef = useRef<HTMLDivElement>(null);
   const tickRightRef = useRef<HTMLDivElement>(null);
   const tickTopRef = useRef<HTMLDivElement>(null);
@@ -60,6 +62,20 @@ export const Crosshair = () => {
           arc.style.transform = `translate(-50%, -50%) rotate(${relDeg.toFixed(1)}deg)`;
         } else if (arc.style.opacity !== '0') {
           arc.style.opacity = '0';
+        }
+      }
+
+      // 4. Circular Reload Progress Ring around Crosshair (zero-GC 60fps)
+      const rRing = reloadRingRef.current;
+      const rCirc = reloadCircleRef.current;
+      if (rRing && rCirc) {
+        if (SceneState.isReloading) {
+          const prog = Math.max(0, Math.min(1, SceneState.reloadProgress));
+          const circum = 138.23; // 2 * PI * 22
+          rRing.style.opacity = '1';
+          rCirc.style.strokeDashoffset = (circum * (1 - prog)).toFixed(1);
+        } else if (rRing.style.opacity !== '0') {
+          rRing.style.opacity = '0';
         }
       }
 
@@ -149,6 +165,28 @@ export const Crosshair = () => {
             isTargeted ? 'bg-amber-400' : 'bg-cyan-400/75'
           }`}
         />
+
+        {/* 60fps Circular Reload Progress Ring around center reticle */}
+        <svg
+          ref={reloadRingRef}
+          viewBox="0 0 52 52"
+          style={{ opacity: 0 }}
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-14 h-14 -rotate-90 pointer-events-none transition-opacity duration-100"
+        >
+          <circle cx="26" cy="26" r="22" fill="none" stroke="rgba(10,22,40,0.65)" strokeWidth="2.5" />
+          <circle
+            ref={reloadCircleRef}
+            cx="26"
+            cy="26"
+            r="22"
+            fill="none"
+            stroke="#22d3ee"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeDasharray="138.23"
+            strokeDashoffset="138.23"
+          />
+        </svg>
 
         {/* Tactile Hitmarker X (ref-driven, 60fps zero-re-render) */}
         <div

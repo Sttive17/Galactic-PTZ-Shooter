@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { MapTheme } from '../../../types/game';
-import { ModelProp } from './shared';
-import { LAUNCH_SKY_FRAGMENT, SKY_DOME_VERTEX } from './worldConstants';
+import { InstancedBoxGroup, ModelProp } from './shared';
+import { LAUNCH_SKY_FRAGMENT, SKY_DOME_VERTEX, type InstanceTransform } from './worldConstants';
 
 const ROCKET_PADS = [
   { x: -66, z: -58, rotY: 0.55 },
@@ -24,6 +24,25 @@ export const RocketLaunchWorld = ({
   const steamRefs = useRef<(THREE.Mesh | null)[]>([]);
   const strobeRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
   const patrolRoverRef = useRef<THREE.Group>(null);
+
+  // Pack 15 gantry service arms + 3 launch pad slabs into 2 single instanced draw calls (-16 draw calls)
+  const { padSlabInstances, gantryArmInstances } = useMemo(() => {
+    const slabs: InstanceTransform[] = [];
+    const arms: InstanceTransform[] = [];
+    for (const pad of ROCKET_PADS) {
+      slabs.push({ pos: [pad.x, 1.5, pad.z], scale: [20, 3, 20], rot: [0, pad.rotY, 0] });
+      const cos = Math.cos(pad.rotY);
+      const sin = Math.sin(pad.rotY);
+      const localX = -4.0;
+      const localZ = 0.0;
+      const wx = pad.x + localX * cos - localZ * sin;
+      const wz = pad.z + localX * sin + localZ * cos;
+      for (const armY of [8, 18, 28, 38, 48]) {
+        arms.push({ pos: [wx, armY, wz], scale: [4.5, 0.7, 1.2], rot: [0, pad.rotY, 0] });
+      }
+    }
+    return { padSlabInstances: slabs, gantryArmInstances: arms };
+  }, []);
 
   const skyShaderArgs = useMemo<THREE.ShaderMaterialParameters>(
     () => ({
@@ -80,24 +99,19 @@ export const RocketLaunchWorld = ({
         <shaderMaterial ref={skyMatRef} args={[skyShaderArgs]} />
       </mesh>
 
+      {/* GPU-Instanced Launch Pad Concrete Slabs & 15 Umbilical Gantry Arms (2 draw calls total) */}
+      <InstancedBoxGroup items={padSlabInstances} material={wallMat} />
+      <InstancedBoxGroup items={gantryArmInstances} material={crateMat} />
+
       {/* 3 Colossal Multi-Stage Rockets on Outer Launch Pads */}
       {ROCKET_PADS.map((pad, idx) => (
         <group key={`rocket-pad-${idx}`} position={[pad.x, 0, pad.z]} rotation={[0, pad.rotY, 0]}>
-          <mesh position={[0, 1.5, 0]} material={wallMat} receiveShadow>
-            <boxGeometry args={[20, 3, 20]} />
-          </mesh>
-
           {/* Red/White Umbilical Service Gantry Tower */}
           <group position={[-6.8, 0, -1]}>
             <mesh position={[0, 27, 0]}>
               <boxGeometry args={[4.2, 54, 4.2]} />
               <meshStandardMaterial color="#dc2626" wireframe />
             </mesh>
-            {[8, 18, 28, 38, 48].map((armY, aIdx) => (
-              <mesh key={aIdx} position={[2.8, armY, 1]} material={crateMat}>
-                <boxGeometry args={[4.5, 0.7, 1.2]} />
-              </mesh>
-            ))}
             <mesh position={[0, 55.2, 0]}>
               <sphereGeometry args={[0.7, 8, 8]} />
               <meshBasicMaterial

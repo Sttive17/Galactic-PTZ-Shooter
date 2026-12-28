@@ -25,6 +25,9 @@ function wrapAngleDeg(deg: number): number {
  * Zero 3D draw calls; compass needle & threat pips update via direct DOM transforms.
  */
 export const TacticalCombatOverlays = () => {
+  const playerHealth = useGameStore((state) => state.playerHealth);
+  const maxPlayerHealth = useGameStore((state) => state.maxPlayerHealth);
+  const isLowHealth = maxPlayerHealth > 0 && playerHealth / maxPlayerHealth < 0.35;
   const headingRef = useRef<HTMLSpanElement>(null);
   const objPipRef = useRef<HTMLDivElement>(null);
   const threatPipRef = useRef<HTMLDivElement>(null);
@@ -117,6 +120,17 @@ export const TacticalCombatOverlays = () => {
 
   return (
     <>
+      {/* Diegetic Low-Health Pulsing Crimson Vignette */}
+      {isLowHealth && (
+        <div
+          className="absolute inset-0 pointer-events-none z-10 animate-pulse"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(220,38,38,0) 56%, rgba(220,38,38,0.34) 100%)',
+          }}
+        />
+      )}
+
       {/* Sleek Top Tactical Compass Strip */}
       <div className="hidden md:flex absolute top-11 left-1/2 -translate-x-1/2 z-15 pointer-events-none flex-col items-center">
         <div className="relative w-64 h-4 bg-[#0a1628]/70 border border-cyan-400/20 rounded-full backdrop-blur-sm overflow-hidden flex items-center justify-center">

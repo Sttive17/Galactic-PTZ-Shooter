@@ -13,11 +13,15 @@ const ModelCraft = ({
   scale = 1.0,
   rotation = [0, 0, 0],
   position = [0, 0, 0],
+  isDamaged = false,
+  isChilled = false,
 }: {
   modelKey: ModelKey;
   scale?: number;
   rotation?: [number, number, number];
   position?: [number, number, number];
+  isDamaged?: boolean;
+  isChilled?: boolean;
 }) => {
   const model = usePreloadedModel(modelKey);
   const isDrone = modelKey === 'DRONE_GUNNER' || modelKey === 'DRONE_SCOUT' || modelKey === 'CRAFT_SCOUT';
@@ -27,6 +31,8 @@ const ModelCraft = ({
     modelKey === 'CRAFT_TANK' ||
     modelKey === 'TURRET_HEAVY';
   const craftRef = useRef<THREE.Group>(null);
+  const hitPunchRef = useRef(0);
+  const prevDamagedRef = useRef(false);
   const motionPhase = modelKey.length * 0.61;
 
   // Set up animation mixer for rigged units (drones, cyborgs, walkers)
@@ -55,14 +61,27 @@ const ModelCraft = ({
   // The GLB stays inside the moving target's transform. This local motion only
   // adds organic hover/float to the craft; the parent owns world coordinates.
   useFrame(({ clock }, delta) => {
+    const dt = Math.min(delta, 0.05);
     if (mixer) {
-      mixer.update(Math.min(delta, 0.05));
+      mixer.update(dt * (isChilled ? 0.5 : 1.0));
     }
     if (!craftRef.current) return;
+
+    // Physical impact recoil punch when enemy takes damage
+    if (isDamaged && !prevDamagedRef.current) {
+      hitPunchRef.current = 1.0;
+    }
+    prevDamagedRef.current = isDamaged;
+    if (hitPunchRef.current > 0) {
+      hitPunchRef.current = Math.max(0, hitPunchRef.current - dt * 8.5);
+    }
+    const punchScale = scale * (1 + hitPunchRef.current * 0.14);
+    craftRef.current.scale.setScalar(punchScale);
+
     const t = clock.elapsedTime + motionPhase;
     craftRef.current.position.y = position[1] + (isDrone ? Math.sin(t * 3.2) * 0.11 : Math.sin(t * 1.8) * 0.025);
     craftRef.current.rotation.z = rotation[2] + (isDrone ? Math.sin(t * 2.1) * 0.07 : 0);
-    craftRef.current.rotation.x = rotation[0] + (isDrone ? Math.cos(t * 1.65) * 0.035 : 0);
+    craftRef.current.rotation.x = rotation[0] + (isDrone ? Math.cos(t * 1.65) * 0.035 : 0) - hitPunchRef.current * 0.12;
     if (isHeavyUnit) {
       craftRef.current.rotation.y = rotation[1] + Math.sin(t * 1.1) * 0.035;
     }
@@ -395,6 +414,8 @@ export const DroneVisual = ({
         scale={cfg.modelScale}
         rotation={[0, Math.PI, 0]}
         position={[0, cfg.yOffset, 0]}
+        isDamaged={isDamaged}
+        isChilled={isChilled}
       />
       <mesh ref={coreRef} visible={false}>
         <sphereGeometry args={[0.2, 8, 8]} />

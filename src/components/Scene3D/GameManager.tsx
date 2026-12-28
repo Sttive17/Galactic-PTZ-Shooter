@@ -171,6 +171,13 @@ export const GameManager = () => {
 
       if (inCombat && prevShieldRef.current > 0 && latest.playerShield <= 0) {
         playShieldBreak();
+        SceneState.pushCombatFeed('ESCUDO AGOTADO', 'amber');
+      } else if (
+        inCombat &&
+        prevShieldRef.current < latest.maxPlayerShield &&
+        latest.playerShield >= latest.maxPlayerShield
+      ) {
+        SceneState.pushCombatFeed('ESCUDO AL 100%', 'cyan');
       }
       prevShieldRef.current = latest.playerShield;
     }
