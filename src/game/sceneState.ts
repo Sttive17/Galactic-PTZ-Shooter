@@ -52,6 +52,14 @@ export const SceneState = {
   isGrounded: true,
   moveSpeedNormalized: 0,
   weaponRecoil: 0,
+  lastHitTime: 0,
+  lastHitCrit: false,
+  lastHitKill: false,
+  recordHitFeedback: (isCrit: boolean, isKill: boolean) => {
+    SceneState.lastHitTime = performance.now();
+    SceneState.lastHitCrit = isCrit;
+    SceneState.lastHitKill = isKill;
+  },
   stamina: 100,
   isExhausted: false,
   isSprintingNow: false,
@@ -102,6 +110,9 @@ export const SceneState = {
     SceneState.isGrounded = true;
     SceneState.moveSpeedNormalized = 0;
     SceneState.weaponRecoil = 0;
+    SceneState.lastHitTime = 0;
+    SceneState.lastHitCrit = false;
+    SceneState.lastHitKill = false;
     SceneState.stamina = 100;
     SceneState.isExhausted = false;
     SceneState.isSprintingNow = false;

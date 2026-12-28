@@ -255,17 +255,18 @@ export const PTZCamera = () => {
       SceneState.playerPosition.z
     );
 
-    // 4. Screen Shake Logic
+    // 4. Screen Shake Logic (crisp, moderate, damped to stay comfortable at 60fps)
     if (cameraShake > 0) {
       if (preferences?.cameraShake ?? true) {
+        const clampedShake = Math.min(cameraShake, 0.72);
         _shakeOffset.set(
-          (Math.random() - 0.5) * cameraShake * 0.35,
-          (Math.random() - 0.5) * cameraShake * 0.35,
-          (Math.random() - 0.5) * cameraShake * 0.35
+          (Math.random() - 0.5) * clampedShake * 0.28,
+          (Math.random() - 0.5) * clampedShake * 0.28,
+          (Math.random() - 0.5) * clampedShake * 0.2
         );
         cameraRef.current.position.add(_shakeOffset);
 
-        const newShake = cameraShake - clampedDelta * 2.5;
+        const newShake = cameraShake - clampedDelta * 3.8;
         if (newShake <= 0) {
           useGameStore.setState({ cameraShake: 0 });
         } else {

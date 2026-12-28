@@ -124,6 +124,17 @@ export const CinematicDirector = () => {
     finishBossVictory,
   ]);
 
+  // Release pointer lock while a cinematic is active so the Skip button is clickable
+  useEffect(() => {
+    if (cinematicState !== 'NONE' && document.pointerLockElement && document.exitPointerLock) {
+      try {
+        document.exitPointerLock();
+      } catch {
+        // Ignore
+      }
+    }
+  }, [cinematicState]);
+
   const handleSkip = () => {
     playSound('ui');
     if (cinematicState === 'DEPLOYMENT') finishDeploymentCinematic();

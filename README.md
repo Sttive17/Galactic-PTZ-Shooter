@@ -4,6 +4,8 @@
 
 El jugador pilota el sistema de artillería giroscópica **PTZ** acoplado al caza interceptor **Vanguard MK-IV**, defendiendo complejos subterráneos, valles planetarios, cosmódromos espaciales, estaciones estratosféricas y arenas del espacio profundo frente a la invasión mecanizada del **Enjambre Omega**.
 
+> **Dirección de Arte y Licencias:** Consulta [docs/DIRECCION_ARTE.md](docs/DIRECCION_ARTE.md) para la paleta oficial (`#040B16`, `#22D3EE`, `#F59E0B`), tipografías (`Orbitron` + `Share Tech Mono`), iluminación HDRI y reglas métricas de escala, y [ATTRIBUTION.md](ATTRIBUTION.md) para el registro completo de modelos CC0 y HDRI de Poly Haven.
+
 [![CI](https://github.com/Sttive17/Galactic-PTZ-Shooter/actions/workflows/ci.yml/badge.svg)](https://github.com/Sttive17/Galactic-PTZ-Shooter/actions/workflows/ci.yml)
 
 ---

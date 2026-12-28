@@ -118,12 +118,13 @@ export const PowerSelection = () => {
   const handleChoose = useCallback((id: PowerId) => {
     initAudio();
     playSound('ui');
+    const willPlayIntro = mode === 'CHALLENGE' && currentRound === 1;
     const canvas = document.querySelector('canvas');
-    if (getDeviceProfile().inputMode === 'pointer' && canvas?.requestPointerLock) {
+    if (!willPlayIntro && getDeviceProfile().inputMode === 'pointer' && canvas?.requestPointerLock) {
       Promise.resolve(canvas.requestPointerLock()).catch(() => {});
     }
     selectPower(id);
-  }, [selectPower]);
+  }, [selectPower, mode, currentRound]);
 
   const { selectedIndex } = useGamepadMenu({
     enabled: roundState === 'POWER_SELECT',

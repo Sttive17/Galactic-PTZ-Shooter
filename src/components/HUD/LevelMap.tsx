@@ -37,33 +37,34 @@ export const LevelMap = () => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-slate-950/90 backdrop-blur-md font-mono"
+      className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#040b16]/92 backdrop-blur-md font-mono"
     >
-      <div className="absolute top-0 left-8 right-8 h-px bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent" />
+      <div className="absolute top-0 left-8 right-8 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent" />
       
-      <div className="max-w-6xl w-full p-8 flex flex-col h-[90vh]">
-        <div className="flex justify-between items-center mb-8 shrink-0">
-          <div className="flex items-center gap-4">
+      <div className="max-w-6xl w-full p-4 sm:p-8 flex flex-col h-[92dvh]">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-5 sm:mb-7 shrink-0">
+          <div className="flex items-center gap-3">
             <IconBadge accent="cyan" size="lg" shape="hex">
-              <StarMapIcon size={26} />
+              <StarMapIcon size={24} />
             </IconBadge>
             <div>
-              <h2 className="text-sm text-slate-400 font-bold tracking-[0.4em] mb-1">CENTRO DE COMANDO</h2>
-              <h1 className="text-4xl font-orbitron font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-cyan-500 tracking-widest">
+              <h2 className="text-[10px] sm:text-xs text-cyan-400 font-bold tracking-[0.35em] mb-0.5">MAPA ESTELAR // CAMPAÑA</h2>
+              <h1 className="text-2xl sm:text-4xl font-orbitron font-black text-slate-100 tracking-[0.14em]">
                 SELECCIÓN DE MISIÓN
               </h1>
             </div>
           </div>
           
-          <div className="flex items-center gap-4">
-            <div className="px-4 py-2 bg-slate-900/70 border border-cyan-800/60 text-xs font-bold tracking-widest text-cyan-300">
+          <div className="flex items-center gap-3">
+            <div className="px-3.5 py-2 bg-[#0a1628]/85 border border-cyan-400/30 text-xs font-bold tracking-widest text-cyan-300">
               PROGRESO: {highestRound} / {MAX_LEVELS}
             </div>
             <button 
+              type="button"
               onClick={() => { playSound('ui'); setMode('MENU'); }}
-              className="flex items-center gap-2 px-6 py-3 border border-slate-700 hover:border-cyan-500 text-slate-300 hover:text-cyan-400 bg-slate-900/50 transition-colors tech-border font-bold tracking-widest"
+              className="flex items-center gap-2 px-5 py-2.5 border border-cyan-400/30 hover:border-cyan-400 text-slate-200 hover:text-cyan-300 bg-[#0a1628]/85 transition-colors tech-border font-orbitron font-bold text-xs tracking-widest cursor-pointer"
             >
-              <ArrowLeft size={16} /> VOLVER
+              <ArrowLeft size={15} /> VOLVER
             </button>
           </div>
         </div>

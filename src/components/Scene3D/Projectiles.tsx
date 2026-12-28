@@ -500,6 +500,7 @@ export const Projectiles = () => {
       const finalPoints = Math.round(killed.points * distMultiplier);
 
       storeState.registerHit(finalPoints);
+      SceneState.recordHitFeedback(Boolean(killed.isBoss), true);
       SceneState.onTargetDestroyed(killed.id);
 
       if (killed.isBoss) {
@@ -536,6 +537,7 @@ export const Projectiles = () => {
                 other.health = Math.max(1, other.health - 5 * empStacks);
                 _hitPos.set(other.position[0], other.position[1], other.position[2]);
                 spawnExplosion(_hitPos, 15);
+                SceneState.recordHitFeedback(false, false);
                 SceneState.onTargetHit(other.id, other.health);
               }
             } else {
@@ -548,6 +550,7 @@ export const Projectiles = () => {
               const otherDist = SceneState.playerPosition.distanceTo(_hitPos);
               const otherPts = Math.round(other.points * Math.max(1, otherDist / 20));
               storeState.registerHit(otherPts);
+              SceneState.recordHitFeedback(false, true);
               SceneState.onTargetDestroyed(other.id);
             }
           }
@@ -1047,6 +1050,7 @@ export const Projectiles = () => {
           if (closestTarget.health <= 0) {
             resolveTargetKill(closestTarget, currentEmpStacks);
           } else {
+            SceneState.recordHitFeedback(false, false);
             SceneState.onTargetHit(closestTarget.id, closestTarget.health);
           }
         }

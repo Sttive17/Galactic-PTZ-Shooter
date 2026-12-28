@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { useGameStore } from '../../game/gameState';
+import { SceneState } from '../../game/sceneState';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export const Crosshair = () => {
@@ -8,78 +10,141 @@ export const Crosshair = () => {
   const isTargeted = !!currentTarget;
   const autoLockStacks = activePowers.SMART_AUTOLOCK || 0;
 
+  const hitmarkerRef = useRef<HTMLDivElement>(null);
+
+  // Zero-GC 60fps tactile hitmarker flash driven directly by SceneState timestamps
+  useEffect(() => {
+    let rafId = 0;
+    const updateHitmarker = () => {
+      const el = hitmarkerRef.current;
+      if (el) {
+        const ageMs = performance.now() - SceneState.lastHitTime;
+        if (SceneState.lastHitTime > 0 && ageMs >= 0 && ageMs < 180) {
+          const progress = ageMs / 180;
+          const opacity = Math.max(0, 1 - progress);
+          const scale = SceneState.lastHitKill ? 1.25 - progress * 0.2 : 1.05 - progress * 0.12;
+          el.style.opacity = opacity.toFixed(2);
+          el.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+          el.style.color = SceneState.lastHitKill || SceneState.lastHitCrit ? '#f59e0b' : '#22d3ee';
+        } else if (el.style.opacity !== '0') {
+          el.style.opacity = '0';
+        }
+      }
+      rafId = requestAnimationFrame(updateHitmarker);
+    };
+    rafId = requestAnimationFrame(updateHitmarker);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
   return (
     <div className="absolute inset-0 flex items-center justify-center pointer-events-none font-mono">
-      
       {/* Central Tactical Reticle */}
-      <motion.div 
-        animate={{ scale: isTargeted ? 0.8 : 1 }}
-        transition={{ type: "spring", stiffness: 400, damping: 25 }}
+      <motion.div
+        animate={{ scale: isTargeted ? 0.84 : 1 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 26 }}
         className="relative"
       >
         {/* Smart-Lock Autonomous Target Acquisition HUD Badge */}
         {autoLockStacks > 0 && (
-          <div className="absolute -top-14 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/90 border border-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.6)] whitespace-nowrap">
+          <div className="absolute -top-14 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3 py-1 rounded-full bg-[#0a1628]/90 border border-cyan-400 shadow-[0_0_15px_rgba(34,211,238,0.45)] whitespace-nowrap">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-400" />
             </span>
             <span className="text-[10px] font-orbitron font-extrabold text-cyan-300 tracking-widest uppercase">
               SMART-LOCK AUTO-AIM {autoLockStacks >= 3 ? 'MK-III CORE' : autoLockStacks === 2 ? 'MK-II' : 'ONLINE'}
             </span>
-            <span className="text-[8px] bg-cyan-500/20 text-cyan-200 px-1.5 py-0.2 rounded border border-cyan-500/40">
+            <span className="text-[8px] bg-cyan-400/20 text-cyan-200 px-1.5 py-0.2 rounded border border-cyan-400/40">
               AUTO-FIRE
             </span>
           </div>
         )}
 
         {/* Outer Tech Ring */}
-        <div className={`w-40 h-40 max-lg:w-28 max-lg:h-28 border-2 border-dashed rounded-full transition-colors duration-300 ${isTargeted ? 'border-red-500/50 animate-[spin_4s_linear_infinite]' : 'border-cyan-500/20 animate-[spin_10s_linear_infinite]'}`} />
-        
-        {/* Inner Tech Ring with ticks */}
-        <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 max-lg:w-14 max-lg:h-14 border-t-2 border-b-2 ${isTargeted ? 'border-red-500/80' : 'border-cyan-500/40'} rounded-full opacity-60 transition-colors duration-200`} />
-        
-        {/* Center Dot */}
-        <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1 h-1 ${isTargeted ? 'bg-red-500' : 'bg-cyan-400'} rounded-full opacity-100 shadow-[0_0_10px_rgba(34,211,238,0.8)]`} />
-        
-        {/* Precision Crosshair Lines */}
-        <div className={`absolute top-1/2 -left-20 max-lg:-left-14 w-16 max-lg:w-10 h-[1px] -translate-y-1/2 ${isTargeted ? 'bg-red-500' : 'bg-cyan-500/80'}`}>
-           <div className={`absolute top-0 right-0 w-1 h-1 -translate-y-[1.5px] ${isTargeted ? 'bg-red-500' : 'bg-cyan-400'}`} />
-        </div>
-        <div className={`absolute top-1/2 -right-20 max-lg:-right-14 w-16 max-lg:w-10 h-[1px] -translate-y-1/2 ${isTargeted ? 'bg-red-500' : 'bg-cyan-500/80'}`}>
-           <div className={`absolute top-0 left-0 w-1 h-1 -translate-y-[1.5px] ${isTargeted ? 'bg-red-500' : 'bg-cyan-400'}`} />
-        </div>
-        <div className={`absolute -top-20 max-lg:-top-14 left-1/2 w-[1px] h-16 max-lg:h-10 -translate-x-1/2 ${isTargeted ? 'bg-red-500' : 'bg-cyan-500/80'}`} />
-        <div className={`absolute -bottom-20 max-lg:-bottom-14 left-1/2 w-[1px] h-16 max-lg:h-10 -translate-x-1/2 ${isTargeted ? 'bg-red-500' : 'bg-cyan-500/80'}`} />
+        <div
+          className={`w-36 h-36 max-lg:w-28 max-lg:h-28 border border-dashed rounded-full transition-colors duration-200 ${
+            isTargeted
+              ? 'border-amber-400/60 animate-[spin_5s_linear_infinite]'
+              : 'border-cyan-400/25 animate-[spin_12s_linear_infinite]'
+          }`}
+        />
 
+        {/* Inner Tech Ring */}
+        <div
+          className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 max-lg:w-12 max-lg:h-12 border-t-2 border-b-2 ${
+            isTargeted ? 'border-amber-400/85' : 'border-cyan-400/45'
+          } rounded-full opacity-70 transition-colors duration-150`}
+        />
+
+        {/* Center Dot */}
+        <div
+          className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 ${
+            isTargeted ? 'bg-amber-400' : 'bg-cyan-400'
+          } rounded-full shadow-[0_0_8px_currentColor]`}
+        />
+
+        {/* Precision Crosshair Lines */}
+        <div
+          className={`absolute top-1/2 -left-16 max-lg:-left-12 w-12 max-lg:w-8 h-[1px] -translate-y-1/2 ${
+            isTargeted ? 'bg-amber-400' : 'bg-cyan-400/75'
+          }`}
+        />
+        <div
+          className={`absolute top-1/2 -right-16 max-lg:-right-12 w-12 max-lg:w-8 h-[1px] -translate-y-1/2 ${
+            isTargeted ? 'bg-amber-400' : 'bg-cyan-400/75'
+          }`}
+        />
+        <div
+          className={`absolute -top-16 max-lg:-top-12 left-1/2 w-[1px] h-12 max-lg:h-8 -translate-x-1/2 ${
+            isTargeted ? 'bg-amber-400' : 'bg-cyan-400/75'
+          }`}
+        />
+        <div
+          className={`absolute -bottom-16 max-lg:-bottom-12 left-1/2 w-[1px] h-12 max-lg:h-8 -translate-x-1/2 ${
+            isTargeted ? 'bg-amber-400' : 'bg-cyan-400/75'
+          }`}
+        />
+
+        {/* Tactile Hitmarker X (ref-driven, 60fps zero-re-render) */}
+        <div
+          ref={hitmarkerRef}
+          data-testid="hitmarker"
+          style={{ opacity: 0, color: '#22d3ee' }}
+          className="absolute top-1/2 left-1/2 w-10 h-10 pointer-events-none"
+        >
+          <span className="absolute top-1 left-1 w-3 h-0.5 bg-current rotate-45 origin-left rounded-full" />
+          <span className="absolute top-1 right-1 w-3 h-0.5 bg-current -rotate-45 origin-right rounded-full" />
+          <span className="absolute bottom-1 left-1 w-3 h-0.5 bg-current -rotate-45 origin-left rounded-full" />
+          <span className="absolute bottom-1 right-1 w-3 h-0.5 bg-current rotate-45 origin-right rounded-full" />
+        </div>
       </motion.div>
 
       {/* Target Info Floating (Lock-on HUD) */}
       <AnimatePresence>
         {isTargeted && currentTarget && (
-          <motion.div 
-            initial={{ opacity: 0, x: 20, scale: 0.9 }}
+          <motion.div
+            initial={{ opacity: 0, x: 16, scale: 0.94 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
-            className="absolute top-1/2 left-1/2 ml-24 max-lg:ml-16 -mt-16 w-48 max-lg:w-40 glass-panel tech-border bg-red-950/80 p-3 max-lg:p-2 text-[10px] border border-red-900 shadow-[0_0_20px_rgba(220,38,38,0.3)] text-red-100"
+            exit={{ opacity: 0, scale: 0.94 }}
+            className="absolute top-1/2 left-1/2 ml-20 max-lg:ml-14 -mt-14 w-44 max-lg:w-36 glass-panel tech-border bg-[#0a1628]/88 p-2.5 text-[10px] border border-amber-400/50 text-slate-100"
           >
-            <div className="font-bold border-b border-red-500/40 pb-1 mb-2 flex items-center justify-between text-red-400 tracking-widest">
+            <div className="font-bold border-b border-amber-400/30 pb-1 mb-1.5 flex items-center justify-between text-amber-400 tracking-widest">
               <div className="flex items-center gap-1.5">
-                 <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse shadow-[0_0_5px_rgba(239,68,68,0.8)]" />
-                 LOCK_ON
+                <span className="w-1.5 h-1.5 bg-amber-400 rounded-full animate-pulse" />
+                LOCK_ON
               </div>
               <span>TGT_{currentTarget.id.slice(-2)}</span>
             </div>
             <div className="flex justify-between mb-1">
-               <span className="text-red-400/80">INTEGRIDAD:</span> 
-               <span className="font-orbitron font-bold text-white">{Math.round(currentTarget.health * 100)}%</span>
+              <span className="text-slate-400">INTEGRIDAD:</span>
+              <span className="font-orbitron font-bold text-slate-100">{Math.round(currentTarget.health * 100)}%</span>
             </div>
             <div className="flex justify-between mb-1">
-               <span className="text-red-400/80">DISTANCIA:</span> 
-               <span className="font-orbitron text-white">{currentTarget.distance.toFixed(1)}m</span>
+              <span className="text-slate-400">DISTANCIA:</span>
+              <span className="font-orbitron text-cyan-300">{currentTarget.distance.toFixed(1)}m</span>
             </div>
-            <div className="flex justify-between text-amber-400 font-bold mt-2 pt-1.5 border-t border-red-500/30">
-              <span>RECOMPENSA:</span> <span className="font-orbitron">+{currentTarget.points}</span>
+            <div className="flex justify-between text-amber-300 font-bold mt-1.5 pt-1 border-t border-cyan-400/20">
+              <span>PUNTOS:</span> <span className="font-orbitron">+{currentTarget.points}</span>
             </div>
           </motion.div>
         )}

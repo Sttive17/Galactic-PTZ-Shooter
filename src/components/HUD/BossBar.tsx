@@ -53,10 +53,10 @@ export const BossBar = () => {
             <div
               className={`px-3.5 py-2 rounded-lg backdrop-blur-md border transition-colors ${
                 isShielded
-                  ? 'bg-slate-950/60 border-cyan-400/45 shadow-[0_0_20px_rgba(34,211,238,0.22)]'
+                  ? 'bg-[#0a1628]/88 border-cyan-400/50 shadow-[0_0_20px_rgba(34,211,238,0.2)]'
                   : isVulnerable
-                    ? 'bg-slate-950/75 border-amber-400/80 shadow-[0_0_28px_rgba(251,191,36,0.45)]'
-                    : 'bg-slate-950/60 border-rose-500/45 shadow-[0_0_20px_rgba(225,29,72,0.22)]'
+                    ? 'bg-[#0a1628]/92 border-amber-400/85 shadow-[0_0_24px_rgba(245,158,11,0.35)]'
+                    : 'bg-[#0a1628]/88 border-amber-400/45 shadow-[0_0_20px_rgba(245,158,11,0.2)]'
               }`}
             >
               <div className="flex items-center justify-between gap-2 mb-1">
