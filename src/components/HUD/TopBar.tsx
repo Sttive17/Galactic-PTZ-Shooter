@@ -60,9 +60,19 @@ export const TopBar = () => {
 
       {/* Center - Mode, Sector & Active Mission Objective */}
       <div className="min-w-0 flex-1 overflow-hidden flex items-center justify-center gap-2 text-[10px] font-mono">
-        <span className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#0a1628]/90 border border-cyan-400/25 text-cyan-300 tracking-[0.16em] font-semibold">
-          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-          {mode === 'CHALLENGE' ? `NVL ${currentRound}` : `OLEADA ${currentRound}`}
+        <span
+          className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded border tracking-[0.16em] font-semibold whitespace-nowrap ${
+            isBoss
+              ? 'bg-amber-950/50 border-amber-400/50 text-amber-300 font-bold'
+              : 'bg-[#0a1628]/90 border-cyan-400/25 text-cyan-300'
+          }`}
+        >
+          <span className={`w-1.5 h-1.5 rounded-full ${isBoss ? 'bg-amber-400' : 'bg-cyan-400'}`} />
+          {isBoss
+            ? `JEFE · ${isWaveMode ? `O${currentRound}` : `N${currentRound}`}`
+            : mode === 'CHALLENGE'
+              ? `NVL ${currentRound}`
+              : `OLEADA ${currentRound}`}
         </span>
 
         <span className="hidden md:inline-block text-slate-400 tracking-[0.14em] truncate max-w-[180px]">
