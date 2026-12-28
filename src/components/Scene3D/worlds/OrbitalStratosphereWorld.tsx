@@ -215,11 +215,6 @@ export const OrbitalStratosphereWorld = ({
         <ModelProp modelKey="SATELLITE_LARGE" scale={3.6} position={[-66, 14, -56]} rotation={[0.4, 0.75, 0]} />
         <ModelProp modelKey="SATELLITE_LARGE" scale={3.6} position={[66, 14, -56]} rotation={[0.4, -0.75, 0]} />
       </group>
-
-      {/* Heavy Orbital Carrier Cruising in High Orbit */}
-      <group position={[0, 52, -130]} rotation={[0.1, 0, 0]}>
-        <ModelProp modelKey="BOSS_TITAN" scale={4.5} position={[0, 0, 0]} />
-      </group>
     </group>
   );
 };

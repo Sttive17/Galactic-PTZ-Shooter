@@ -105,14 +105,14 @@ const ModelCraft = ({
 };
 
 const BOSS_RIGS = {
-  1: { color: '#38bdf8', accent: '#fbbf24', radius: 2.25, batteries: 2, modelKey: 'BOSS_RACER' as ModelKey, modelScale: 1.35 },
-  2: { color: '#22d3ee', accent: '#a855f7', radius: 2.5, batteries: 3, modelKey: 'BOSS_BEHEMOTH' as ModelKey, modelScale: 0.95 },
-  3: { color: '#f59e0b', accent: '#fb7185', radius: 2.6, batteries: 4, modelKey: 'TURRET_HEAVY' as ModelKey, modelScale: 1.55 },
-  4: { color: '#a855f7', accent: '#67e8f9', radius: 2.15, batteries: 2, modelKey: 'CRAFT_BOSS' as ModelKey, modelScale: 1.55 },
-  5: { color: '#f97316', accent: '#facc15', radius: 2.7, batteries: 4, modelKey: 'BOSS_TITAN' as ModelKey, modelScale: 1.45 },
-  6: { color: '#c084fc', accent: '#22d3ee', radius: 2.75, batteries: 3, modelKey: 'BOSS_VORTEX' as ModelKey, modelScale: 1.55 },
-  7: { color: '#fb7185', accent: '#f59e0b', radius: 2.9, batteries: 4, modelKey: 'BOSS_MECHA_TITAN' as ModelKey, modelScale: 1.1 },
-  8: { color: '#f43f5e', accent: '#facc15', radius: 3.15, batteries: 4, modelKey: 'BOSS_OMEGA' as ModelKey, modelScale: 1.65 },
+  1: { color: '#22d3ee', accent: '#f59e0b', radius: 2.2, batteries: 2, modelKey: 'BOSS_RACER' as ModelKey, modelScale: 1.25 },
+  2: { color: '#22d3ee', accent: '#f59e0b', radius: 2.4, batteries: 3, modelKey: 'BOSS_BEHEMOTH' as ModelKey, modelScale: 0.85 },
+  3: { color: '#f59e0b', accent: '#22d3ee', radius: 2.5, batteries: 4, modelKey: 'TURRET_HEAVY' as ModelKey, modelScale: 1.35 },
+  4: { color: '#22d3ee', accent: '#f59e0b', radius: 2.2, batteries: 2, modelKey: 'CRAFT_BOSS' as ModelKey, modelScale: 1.35 },
+  5: { color: '#f59e0b', accent: '#fbbf24', radius: 2.65, batteries: 4, modelKey: 'BOSS_TITAN' as ModelKey, modelScale: 1.35 },
+  6: { color: '#22d3ee', accent: '#f59e0b', radius: 2.7, batteries: 3, modelKey: 'BOSS_VORTEX' as ModelKey, modelScale: 1.4 },
+  7: { color: '#f59e0b', accent: '#22d3ee', radius: 2.85, batteries: 4, modelKey: 'BOSS_MECHA_TITAN' as ModelKey, modelScale: 1.0 },
+  8: { color: '#f59e0b', accent: '#ef4444', radius: 3.1, batteries: 4, modelKey: 'BOSS_OMEGA' as ModelKey, modelScale: 1.55 },
 } as const;
 
 /** Visible weak-core and weapon silhouette shared by every boss family. */
@@ -385,17 +385,17 @@ const ARCHETYPE_MODEL_MAP: Record<
   EnemyArchetype,
   { key: ModelKey; scale: number; yOffset: number; auraColor: string; auraRadius: number }
 > = {
-  SCOUT: { key: 'DRONE_SCOUT', scale: 1.8, yOffset: -0.06, auraColor: '#39ff14', auraRadius: 1.05 },
-  STRIKER: { key: 'DRONE_GUNNER', scale: 1.8, yOffset: -0.06, auraColor: '#f59e0b', auraRadius: 1.05 },
-  FLANKER: { key: 'FIGHTER_INTERCEPTOR', scale: 1.5, yOffset: -0.06, auraColor: '#a855f7', auraRadius: 1.1 },
-  SNIPER: { key: 'CRAFT_SNIPER', scale: 1.55, yOffset: -0.08, auraColor: '#fb7185', auraRadius: 1.1 },
-  PHANTOM_SNIPER: { key: 'ROBOT_WALKER', scale: 1.9, yOffset: -0.06, auraColor: '#14b8a6', auraRadius: 1.1 },
-  TACTICIAN: { key: 'DRONE_GUNNER', scale: 1.95, yOffset: -0.06, auraColor: '#ef4444', auraRadius: 1.2 },
-  SWARMER: { key: 'CRAFT_SCOUT', scale: 1.25, yOffset: -0.04, auraColor: '#a3e635', auraRadius: 0.9 },
-  ARTILLERY: { key: 'CRAFT_TANK', scale: 1.65, yOffset: -0.1, auraColor: '#ea580c', auraRadius: 1.25 },
-  JUGGERNAUT: { key: 'HEAVY_CYBORG', scale: 2.15, yOffset: -0.08, auraColor: '#dc2626', auraRadius: 1.25 },
-  KAMIKAZE: { key: 'CRAFT_KAMIKAZE', scale: 1.5, yOffset: -0.05, auraColor: '#ff4400', auraRadius: 1.05 },
-  HEALER: { key: 'DRONE_SCOUT', scale: 1.7, yOffset: -0.05, auraColor: '#10b981', auraRadius: 1.08 },
+  SCOUT: { key: 'DRONE_SCOUT', scale: 1.15, yOffset: -0.05, auraColor: '#22d3ee', auraRadius: 0.9 },
+  STRIKER: { key: 'DRONE_GUNNER', scale: 1.25, yOffset: -0.05, auraColor: '#f59e0b', auraRadius: 1.0 },
+  FLANKER: { key: 'FIGHTER_INTERCEPTOR', scale: 0.42, yOffset: -0.06, auraColor: '#22d3ee', auraRadius: 1.05 },
+  SNIPER: { key: 'CRAFT_SNIPER', scale: 1.25, yOffset: -0.06, auraColor: '#f59e0b', auraRadius: 1.0 },
+  PHANTOM_SNIPER: { key: 'ROBOT_WALKER', scale: 1.45, yOffset: -0.06, auraColor: '#22d3ee', auraRadius: 1.1 },
+  TACTICIAN: { key: 'DRONE_GUNNER', scale: 1.35, yOffset: -0.05, auraColor: '#f59e0b', auraRadius: 1.1 },
+  SWARMER: { key: 'CRAFT_SCOUT', scale: 1.05, yOffset: -0.04, auraColor: '#22d3ee', auraRadius: 0.85 },
+  ARTILLERY: { key: 'CRAFT_TANK', scale: 1.35, yOffset: -0.08, auraColor: '#f59e0b', auraRadius: 1.2 },
+  JUGGERNAUT: { key: 'HEAVY_CYBORG', scale: 1.65, yOffset: -0.08, auraColor: '#ef4444', auraRadius: 1.25 },
+  KAMIKAZE: { key: 'CRAFT_KAMIKAZE', scale: 1.15, yOffset: -0.05, auraColor: '#f59e0b', auraRadius: 0.95 },
+  HEALER: { key: 'DRONE_SCOUT', scale: 1.2, yOffset: -0.05, auraColor: '#22d3ee', auraRadius: 0.95 },
 };
 
 export const DroneVisual = ({

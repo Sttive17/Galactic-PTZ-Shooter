@@ -25,7 +25,7 @@ function ExposureController({
   useEffect(() => {
     const gl = rendererRef.current;
     if (gl) {
-      gl.toneMappingExposure = 1.22 * brightness;
+      gl.toneMappingExposure = 1.12 * brightness;
     }
   }, [brightness, rendererRef]);
   return null;
@@ -139,11 +139,11 @@ export const GameEngine = () => {
           antialias: false,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.22 * brightness,
+          toneMappingExposure: 1.12 * brightness,
         }}
         onCreated={({ gl }) => {
           rendererRef.current = gl;
-          gl.toneMappingExposure = 1.22 * brightness;
+          gl.toneMappingExposure = 1.12 * brightness;
         }}
       >
         <ExposureController brightness={brightness} rendererRef={rendererRef} />
@@ -154,33 +154,33 @@ export const GameEngine = () => {
         />
         <ambientLight intensity={0.55 * brightness} color="#94a3b8" />
 
-        {/* Dynamic IBL Reflections - Wrapped in Suspense to prevent blocking Canvas mount */}
+        {/* Dynamic IBL Reflections - Calibrated to Art Direction palette */}
         {graphics.environmentReflections && (
           <Suspense fallback={null}>
             <DreiEnvironment resolution={256} frames={1}>
               <Lightformer
                 form="rect"
-                intensity={2.6}
-                color="#ecfeff"
+                intensity={1.7}
+                color="#dbeafe"
                 position={[0, 14, -4]}
                 rotation={[Math.PI / 2, 0, 0]}
-                scale={[24, 6, 1]}
+                scale={[22, 6, 1]}
               />
               <Lightformer
                 form="rect"
-                intensity={1.6}
-                color="#fde68a"
-                position={[20, 14, -20]}
+                intensity={1.1}
+                color="#f59e0b"
+                position={[20, 12, -20]}
                 rotation={[0.3, -Math.PI * 0.72, 0]}
-                scale={[16, 8, 1]}
+                scale={[12, 6, 1]}
               />
               <Lightformer
                 form="rect"
-                intensity={1.4}
-                color="#38bdf8"
-                position={[-12, 4, -8]}
+                intensity={1.5}
+                color="#22d3ee"
+                position={[-14, 5, -8]}
                 rotation={[0, Math.PI / 3, 0]}
-                scale={[12, 6, 1]}
+                scale={[14, 6, 1]}
               />
             </DreiEnvironment>
           </Suspense>
