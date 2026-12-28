@@ -215,6 +215,20 @@ export const OrbitalStratosphereWorld = ({
         <ModelProp modelKey="SATELLITE_LARGE" scale={3.6} position={[-66, 14, -56]} rotation={[0.4, 0.75, 0]} />
         <ModelProp modelKey="SATELLITE_LARGE" scale={3.6} position={[66, 14, -56]} rotation={[0.4, -0.75, 0]} />
       </group>
+
+      {/* CHAPTER IV FOCAL POINT: High-Orbit Telemetry Ring Framing the Curved Earth Horizon */}
+      <hemisphereLight args={['#38bdf8', '#040b16', 0.6]} />
+      <group position={[0, 10, -64]}>
+        <mesh>
+          <torusGeometry args={[8.5, 0.24, 10, 48]} />
+          <meshBasicMaterial color="#22d3ee" transparent opacity={0.75} toneMapped={false} />
+        </mesh>
+        <mesh rotation={[0, 0, Math.PI / 4]}>
+          <torusGeometry args={[10.2, 0.12, 8, 48]} />
+          <meshBasicMaterial color="#f59e0b" transparent opacity={0.55} toneMapped={false} />
+        </mesh>
+        <pointLight position={[0, 2, 4]} intensity={28} distance={54} decay={1.6} color="#22d3ee" />
+      </group>
     </group>
   );
 };

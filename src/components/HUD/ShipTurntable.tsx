@@ -34,13 +34,8 @@ const RotatingShip = () => {
 
   return (
     <group ref={groupRef} position={[0, 0, 0]}>
-      {shipModel ? (
-        <primitive object={shipModel} scale={[1.4, 1.4, 1.4]} rotation={[0.1, Math.PI, 0]} />
-      ) : (
-        <mesh>
-          <coneGeometry args={[0.8, 2.2, 4]} />
-          <meshStandardMaterial color={skin?.accentColor || '#38bdf8'} roughness={0.3} metalness={0.8} />
-        </mesh>
+      {shipModel && (
+        <primitive object={shipModel} scale={[1.15, 1.15, 1.15]} rotation={[0.08, Math.PI, 0]} />
       )}
 
       {/* Thruster Engine Plumes */}
@@ -94,7 +89,7 @@ export const ShipTurntable = () => {
   const skin = SKIN_CATALOG[activeSkin];
 
   return (
-    <div className="relative w-full h-48 md:h-56 rounded-xl bg-slate-950/80 border border-cyan-500/30 overflow-hidden shadow-[inset_0_0_30px_rgba(6,182,212,0.15)] flex items-center justify-center">
+    <div className="relative w-full h-48 md:h-56 rounded-xl bg-[#040b16] border border-cyan-400/30 overflow-hidden flex items-center justify-center">
       {/* 3D R3F Viewport */}
       <Canvas
         dpr={[1, 1.5]}

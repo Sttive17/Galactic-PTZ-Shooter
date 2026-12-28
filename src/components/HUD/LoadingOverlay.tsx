@@ -87,18 +87,18 @@ export const LoadingOverlay = () => {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 12 }}
           transition={{ duration: 0.2 }}
-          className="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-72 max-w-[90vw] px-4 py-2.5 rounded-xl bg-slate-950/85 border border-cyan-400/40 backdrop-blur-md shadow-[0_0_24px_rgba(34,211,238,0.2)] font-mono"
+          className="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-72 max-w-[90vw] px-4 py-2.5 rounded-lg bg-[#0a1628]/92 border border-cyan-400/35 backdrop-blur-md font-mono"
         >
           <div className="flex items-center justify-between text-[10px] text-cyan-300 font-bold tracking-[0.2em] mb-1.5">
             <span className="flex items-center gap-1.5 truncate">
               <Cpu size={12} className="animate-spin shrink-0" />
-              <span className="truncate">BIOMA: {sectorName}</span>
+              <span className="truncate">SECTOR: {sectorName}</span>
             </span>
             <span className="font-orbitron shrink-0">{preloadState.progress}%</span>
           </div>
-          <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden">
+          <div className="w-full h-1 bg-[#040b16] rounded-full overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-cyan-400 to-fuchsia-400 transition-all duration-150"
+              className="h-full bg-cyan-400 transition-all duration-150"
               style={{ width: `${preloadState.progress}%` }}
             />
           </div>

@@ -2271,6 +2271,21 @@ export const updateBiomeAmbience = (chapter: BiomeChapter) => audioSystem.update
 
 export const playShootVariant = (weapon: WeaponArchetype) => audioSystem.playShootVariant(weapon);
 
+const SFX_MIN_INTERVAL_MS: Record<string, number> = {
+  shoot: 42,
+  shoot_plasma: 42,
+  shoot_shotgun: 90,
+  shoot_railgun: 120,
+  shoot_cryo: 60,
+  hit: 35,
+  destroy: 65,
+  crit: 55,
+  alarm: 240,
+  ui: 35,
+  empty: 120,
+};
+const sfxLastTriggerMs = new Map<string, number>();
+
 export const playSound = (
   sound:
     | 'shoot'
@@ -2297,6 +2312,13 @@ export const playSound = (
     | 'shield_pickup'
     | 'biome_event'
 ) => {
+  const minInterval = SFX_MIN_INTERVAL_MS[sound];
+  if (minInterval) {
+    const now = performance.now();
+    const prev = sfxLastTriggerMs.get(sound) ?? 0;
+    if (now - prev < minInterval) return;
+    sfxLastTriggerMs.set(sound, now);
+  }
   switch (sound) {
     case 'shoot':
     case 'shoot_plasma':

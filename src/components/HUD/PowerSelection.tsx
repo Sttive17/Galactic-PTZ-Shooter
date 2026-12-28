@@ -118,7 +118,13 @@ export const PowerSelection = () => {
   const handleChoose = useCallback((id: PowerId) => {
     initAudio();
     playSound('ui');
-    const willPlayIntro = mode === 'CHALLENGE' && currentRound === 1;
+    const willPlayIntro =
+      mode === 'CHALLENGE' &&
+      (currentRound === 1 ||
+        currentRound === 11 ||
+        currentRound === 21 ||
+        currentRound === 31 ||
+        currentRound === 41);
     const canvas = document.querySelector('canvas');
     if (!willPlayIntro && getDeviceProfile().inputMode === 'pointer' && canvas?.requestPointerLock) {
       Promise.resolve(canvas.requestPointerLock()).catch(() => {});

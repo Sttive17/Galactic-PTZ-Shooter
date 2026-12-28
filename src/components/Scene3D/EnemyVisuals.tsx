@@ -5,6 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import type { EnemyArchetype } from '../../types/game';
 import { usePreloadedModel } from '../../game/modelLoader';
 import type { ModelKey } from '../../game/modelLoader';
+import { BOSS_REGISTRY, ENEMY_REGISTRY } from '../../game/enemyRegistry';
 import { disposeMixer } from '../../game/disposal';
 
 const ModelCraft = ({
@@ -104,16 +105,7 @@ const ModelCraft = ({
   );
 };
 
-const BOSS_RIGS = {
-  1: { color: '#22d3ee', accent: '#f59e0b', radius: 2.2, batteries: 2, modelKey: 'BOSS_RACER' as ModelKey, modelScale: 1.25 },
-  2: { color: '#22d3ee', accent: '#f59e0b', radius: 2.4, batteries: 3, modelKey: 'BOSS_BEHEMOTH' as ModelKey, modelScale: 0.85 },
-  3: { color: '#f59e0b', accent: '#22d3ee', radius: 2.5, batteries: 4, modelKey: 'TURRET_HEAVY' as ModelKey, modelScale: 1.35 },
-  4: { color: '#22d3ee', accent: '#f59e0b', radius: 2.2, batteries: 2, modelKey: 'CRAFT_BOSS' as ModelKey, modelScale: 1.35 },
-  5: { color: '#f59e0b', accent: '#fbbf24', radius: 2.65, batteries: 4, modelKey: 'BOSS_TITAN' as ModelKey, modelScale: 1.35 },
-  6: { color: '#22d3ee', accent: '#f59e0b', radius: 2.7, batteries: 3, modelKey: 'BOSS_VORTEX' as ModelKey, modelScale: 1.4 },
-  7: { color: '#f59e0b', accent: '#22d3ee', radius: 2.85, batteries: 4, modelKey: 'BOSS_MECHA_TITAN' as ModelKey, modelScale: 1.0 },
-  8: { color: '#f59e0b', accent: '#ef4444', radius: 3.1, batteries: 4, modelKey: 'BOSS_OMEGA' as ModelKey, modelScale: 1.55 },
-} as const;
+const BOSS_RIGS = BOSS_REGISTRY;
 
 /** Visible weak-core and weapon silhouette shared by every boss family. */
 const BossThreatRig = ({
@@ -381,23 +373,6 @@ export interface DroneVisualProps {
   tetherRef?: RefObject<THREE.Mesh | null>;
 }
 
-const ARCHETYPE_MODEL_MAP: Record<
-  EnemyArchetype,
-  { key: ModelKey; scale: number; yOffset: number; auraColor: string; auraRadius: number }
-> = {
-  SCOUT: { key: 'DRONE_SCOUT', scale: 1.15, yOffset: -0.05, auraColor: '#22d3ee', auraRadius: 0.9 },
-  STRIKER: { key: 'DRONE_GUNNER', scale: 1.25, yOffset: -0.05, auraColor: '#f59e0b', auraRadius: 1.0 },
-  FLANKER: { key: 'FIGHTER_INTERCEPTOR', scale: 0.42, yOffset: -0.06, auraColor: '#22d3ee', auraRadius: 1.05 },
-  SNIPER: { key: 'CRAFT_SNIPER', scale: 1.25, yOffset: -0.06, auraColor: '#f59e0b', auraRadius: 1.0 },
-  PHANTOM_SNIPER: { key: 'ROBOT_WALKER', scale: 1.45, yOffset: -0.06, auraColor: '#22d3ee', auraRadius: 1.1 },
-  TACTICIAN: { key: 'DRONE_GUNNER', scale: 1.35, yOffset: -0.05, auraColor: '#f59e0b', auraRadius: 1.1 },
-  SWARMER: { key: 'CRAFT_SCOUT', scale: 1.05, yOffset: -0.04, auraColor: '#22d3ee', auraRadius: 0.85 },
-  ARTILLERY: { key: 'CRAFT_TANK', scale: 1.35, yOffset: -0.08, auraColor: '#f59e0b', auraRadius: 1.2 },
-  JUGGERNAUT: { key: 'HEAVY_CYBORG', scale: 1.65, yOffset: -0.08, auraColor: '#ef4444', auraRadius: 1.25 },
-  KAMIKAZE: { key: 'CRAFT_KAMIKAZE', scale: 1.15, yOffset: -0.05, auraColor: '#f59e0b', auraRadius: 0.95 },
-  HEALER: { key: 'DRONE_SCOUT', scale: 1.2, yOffset: -0.05, auraColor: '#22d3ee', auraRadius: 0.95 },
-};
-
 export const DroneVisual = ({
   archetype,
   isTargeted,
@@ -410,14 +385,14 @@ export const DroneVisual = ({
   telegraphRef,
   tetherRef,
 }: DroneVisualProps) => {
-  const cfg = ARCHETYPE_MODEL_MAP[archetype] ?? ARCHETYPE_MODEL_MAP.SCOUT;
+  const cfg = ENEMY_REGISTRY[archetype] ?? ENEMY_REGISTRY.SCOUT;
   const isSniperClass = archetype === 'SNIPER' || archetype === 'PHANTOM_SNIPER';
 
   return (
     <>
       <ModelCraft
-        modelKey={cfg.key}
-        scale={cfg.scale}
+        modelKey={cfg.modelKey}
+        scale={cfg.modelScale}
         rotation={[0, Math.PI, 0]}
         position={[0, cfg.yOffset, 0]}
       />

@@ -276,6 +276,26 @@ export const EarthOpenFieldWorld = ({ theme }: { theme: MapTheme }) => {
           </group>
         </group>
       ))}
+
+      {/* CHAPTER II FOCAL POINT: Fallen Orbital Relay Beacon & Abandoned Military Outpost */}
+      <hemisphereLight args={['#93c5fd', '#1e293b', 0.55]} />
+      <group position={[0, 0, -60]}>
+        <ModelProp modelKey="HANGAR" scale={3.6} position={[0, 0, -4]} rotation={[0, 0, 0]} />
+        <ModelProp modelKey="SATELLITE_LARGE" scale={3.4} position={[0, 6.2, -2]} rotation={[0.35, 0.2, 0.12]} />
+        <mesh position={[0, 14, -2]}>
+          <cylinderGeometry args={[0.18, 0.45, 22, 10, 1, true]} />
+          <meshBasicMaterial
+            color="#22d3ee"
+            transparent
+            opacity={0.28}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+        <pointLight position={[0, 8, 2]} intensity={24} distance={48} decay={1.7} color="#22d3ee" />
+        <pointLight position={[0, 4, 4]} intensity={10} distance={24} decay={1.8} color="#f59e0b" />
+      </group>
     </group>
   );
 };

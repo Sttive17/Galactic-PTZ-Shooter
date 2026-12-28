@@ -641,6 +641,27 @@ export const GalacticArenaWorld = ({
           </mesh>
         </group>
       </group>
+
+      {/* CHAPTER V FOCAL POINT: Alien Omega Nexus Crystal Spire */}
+      <hemisphereLight args={['#22d3ee', '#040b16', 0.5]} />
+      <group position={[0, 0, -66]}>
+        <ModelProp modelKey="CRYSTAL_LARGE" scale={4.2} position={[0, 0, 0]} />
+        <ModelProp modelKey="CRYSTAL_CLUSTER" scale={3.2} position={[-6.5, 0, 3]} rotation={[0, 0.5, 0]} />
+        <ModelProp modelKey="CRYSTAL_CLUSTER" scale={3.2} position={[6.5, 0, 3]} rotation={[0, -0.5, 0]} />
+        <mesh position={[0, 14, 0]}>
+          <cylinderGeometry args={[0.4, 1.1, 28, 12, 1, true]} />
+          <meshBasicMaterial
+            color="#f59e0b"
+            transparent
+            opacity={0.22}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+        <pointLight position={[0, 9, 4]} intensity={45} distance={64} decay={1.5} color="#f59e0b" />
+        <pointLight position={[0, 16, 2]} intensity={32} distance={54} decay={1.6} color="#22d3ee" />
+      </group>
     </group>
   );
 };

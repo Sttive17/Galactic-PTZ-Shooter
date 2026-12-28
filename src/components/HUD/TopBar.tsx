@@ -1,4 +1,5 @@
 import { useGameStore, isBossRound, isTrainingBossWave, getRoundTotalTargets } from '../../game/gameState';
+import { CHAPTER_NARRATIVES } from '../../game/narrative';
 import type { BiomeEventType } from '../../types/game';
 import { useGamepad } from '../../hooks/useGamepad';
 import { initAudio } from '../../game/AudioSystem';
@@ -23,6 +24,7 @@ export const TopBar = () => {
   const currentRound = useGameStore((state) => state.currentRound);
   const targetsDestroyed = useGameStore((state) => state.targetsDestroyed);
   const sectorName = useGameStore((state) => state.currentMap.theme.name);
+  const currentChapter = useGameStore((state) => state.currentMap.theme.chapter);
   const activeBiomeEvent = useGameStore((state) => state.activeBiomeEvent);
   const muted = useGameStore((state) => state.preferences.muted);
   const setMuted = useGameStore((state) => state.setMuted);
@@ -34,13 +36,14 @@ export const TopBar = () => {
     : mode === 'CHALLENGE' && isBossRound(currentRound);
   const totalTargets = getRoundTotalTargets(mode, currentRound);
 
+  const chapterObjective = CHAPTER_NARRATIVES[currentChapter]?.objectiveSummary ?? 'ELIMINAR HOSTILES';
   const objectiveText =
     roundState === 'PORTAL_ACTIVE'
       ? 'OBJETIVO: CRUZAR PORTAL [E]'
       : isBoss
         ? `OBJETIVO: NEUTRALIZAR JEFE (${targetsDestroyed}/${totalTargets})`
-        : currentRound === 1 && mode === 'CHALLENGE'
-          ? `OBJETIVO: ASEGURAR EL REACTOR (${targetsDestroyed}/${totalTargets})`
+        : mode === 'CHALLENGE'
+          ? `OBJETIVO: ${chapterObjective} (${targetsDestroyed}/${totalTargets})`
           : `OBJETIVO: ELIMINAR HOSTILES (${targetsDestroyed}/${totalTargets})`;
 
   const toggleMute = () => {

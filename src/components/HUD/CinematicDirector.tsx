@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MAX_LEVELS, useGameStore } from '../../game/gameState';
+import { BOSS_DOSSIERS, CHAPTER_NARRATIVES } from '../../game/narrative';
 import { playSound } from '../../game/AudioSystem';
 import {
   AlertTriangle,
@@ -12,49 +13,10 @@ import {
   SkipForward,
 } from 'lucide-react';
 
-const INTRO_DURATION_MS = 30000;
-
-interface IntroBeat {
-  startSec: number;
-  speaker: string;
-  title: string;
-  subtitle: string;
-}
-
-const LEVEL_1_INTRO_BEATS: IntroBeat[] = [
-  {
-    startSec: 0,
-    speaker: 'COMANDO ORBITAL // TRANSMISIÓN DE EMERGENCIA',
-    title: 'CAÍDA DEL HANGAR B-01',
-    subtitle:
-      'El Enjambre Omega ha tomado el hangar subterráneo y bloqueado las compuertas de evacuación.',
-  },
-  {
-    startSec: 8,
-    speaker: 'SISTEMA TÁCTICO PTZ // ENLACE ACTIVO',
-    title: 'ÚLTIMA LÍNEA DE DEFENSA',
-    subtitle:
-      'La guarnición cayó en minutos. Eres el último artillero del sistema PTZ con acceso a la bahía Vanguard MK-IV.',
-  },
-  {
-    startSec: 16,
-    speaker: 'ALERTA DE NÚCLEO // REACTOR CUÁNTICO',
-    title: 'SECUESTRO DEL REACTOR',
-    subtitle:
-      'El Enjambre está sobrecargando el reactor para lanzar su flota invasora hacia la órbita terrestre.',
-  },
-  {
-    startSec: 24,
-    speaker: 'DIRECTIVA PRIORITARIA // OPERACIÓN OMEGA',
-    title: 'RECUPERA EL REACTOR',
-    subtitle:
-      'Despliegue inmediato. Elimina a los drones de ocupación, derrota al centinela del Enjambre y asegura el núcleo.',
-  },
-];
-
 export const CinematicDirector = () => {
   const mode = useGameStore((state) => state.mode);
   const currentRound = useGameStore((state) => state.currentRound);
+  const currentChapter = useGameStore((state) => state.currentMap.theme.chapter);
   const cinematicState = useGameStore((state) => state.cinematicState);
   const activeBossIntro = useGameStore((state) => state.activeBossIntro);
   const finishBossIntro = useGameStore((state) => state.finishBossIntro);
@@ -64,8 +26,12 @@ export const CinematicDirector = () => {
   const [bootStep, setBootStep] = useState(0);
   const [introElapsedSec, setIntroElapsedSec] = useState(0);
 
+  const chapterNarrative = CHAPTER_NARRATIVES[currentChapter];
   const isStoryIntro =
-    cinematicState === 'DEPLOYMENT' && mode === 'CHALLENGE' && currentRound === 1;
+    cinematicState === 'DEPLOYMENT' &&
+    mode === 'CHALLENGE' &&
+    currentRound === chapterNarrative.startLevel;
+  const introDurationSec = chapterNarrative.introDurationSec;
 
   // Auto-advance & duration timers
   useEffect(() => {
@@ -76,7 +42,7 @@ export const CinematicDirector = () => {
         const tick = () => {
           const elapsed = (performance.now() - startTime) / 1000;
           setIntroElapsedSec(elapsed);
-          if (elapsed * 1000 >= INTRO_DURATION_MS) {
+          if (elapsed >= introDurationSec) {
             finishDeploymentCinematic();
           } else {
             rafId = requestAnimationFrame(tick);
@@ -119,6 +85,7 @@ export const CinematicDirector = () => {
   }, [
     cinematicState,
     isStoryIntro,
+    introDurationSec,
     finishBossIntro,
     finishDeploymentCinematic,
     finishBossVictory,
@@ -196,13 +163,16 @@ export const CinematicDirector = () => {
   const isFinalCampaignVictory =
     isBossVictory && mode === 'CHALLENGE' && currentRound >= MAX_LEVELS;
 
-  let activeBeat = LEVEL_1_INTRO_BEATS[0];
-  for (const beat of LEVEL_1_INTRO_BEATS) {
+  let activeBeat = chapterNarrative.beats[0];
+  for (const beat of chapterNarrative.beats) {
     if (introElapsedSec >= beat.startSec) {
       activeBeat = beat;
     }
   }
-  const introProgressPct = Math.min(100, (introElapsedSec / (INTRO_DURATION_MS / 1000)) * 100);
+  const introProgressPct = Math.min(100, (introElapsedSec / introDurationSec) * 100);
+  const activeBossDossier = activeBossIntro
+    ? BOSS_DOSSIERS[activeBossIntro.tier as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8]
+    : null;
 
   return (
     <div className="fixed inset-0 z-40 pointer-events-none select-none flex flex-col justify-between overflow-hidden">
@@ -230,7 +200,7 @@ export const CinematicDirector = () => {
               : isBossVictory
                 ? 'SECTOR ASEGURADO'
                 : isStoryIntro
-                  ? 'TRANSMISIÓN TÁCTICA // OPERACIÓN REACTOR OMEGA'
+                  ? `TRANSMISIÓN TÁCTICA // ${chapterNarrative.codename}`
                   : 'SECUENCIA DE DESPLIEGUE TÁCTICO'}
           </span>
         </div>
@@ -263,7 +233,7 @@ export const CinematicDirector = () => {
                   {activeBeat.speaker}
                 </span>
                 <span className="text-[10px] font-orbitron text-slate-400">
-                  {Math.min(30, Math.floor(introElapsedSec)).toString().padStart(2, '0')}s / 30s
+                  {Math.min(introDurationSec, Math.floor(introElapsedSec)).toString().padStart(2, '0')}s / {introDurationSec}s
                 </span>
               </div>
               <h2 className="text-lg sm:text-2xl font-orbitron font-black text-slate-100 tracking-[0.14em] mb-1.5">
@@ -351,8 +321,13 @@ export const CinematicDirector = () => {
                   {activeBossIntro.subtitle}
                 </p>
                 <p className="mt-1 text-[11px] font-mono text-slate-300">
-                  Unidad comandante desplegada para proteger el reactor. Apunta al núcleo frontal expuesto (CRIT 2.5X).
+                  {activeBossDossier?.loreBrief ?? 'Unidad comandante desplegada para proteger el sector.'}
                 </p>
+                {activeBossDossier && (
+                  <p className="mt-1 text-[10px] font-mono text-cyan-300">
+                    TÁCTICA: {activeBossDossier.tacticalTip}
+                  </p>
+                )}
               </div>
             </motion.div>
           )}

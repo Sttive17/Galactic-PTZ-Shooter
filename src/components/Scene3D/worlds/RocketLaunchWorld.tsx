@@ -200,10 +200,15 @@ export const RocketLaunchWorld = ({
           </mesh>
           <mesh position={[0, 20.2, 0.8]} rotation={[0.4, 0, 0]}>
             <boxGeometry args={[2.8, 1.1, 0.1]} />
-            <meshBasicMaterial color="#fef08a" toneMapped={false} />
+            <meshBasicMaterial color="#bae6fd" toneMapped={false} />
           </mesh>
         </group>
       ))}
+
+      {/* CHAPTER III FOCAL LIGHTING: Warm Cosmodrome Ignition Underglow on Central Apollo Rocket */}
+      <hemisphereLight args={['#38bdf8', '#1c1917', 0.55]} />
+      <pointLight position={[0, 10, -76]} intensity={55} distance={75} decay={1.5} color="#f59e0b" />
+      <pointLight position={[0, 26, -78]} intensity={30} distance={60} decay={1.6} color="#22d3ee" />
     </group>
   );
 };
