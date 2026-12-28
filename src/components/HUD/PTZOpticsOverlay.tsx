@@ -75,41 +75,41 @@ export const PTZOpticsOverlay = () => {
         </div>
       )}
 
-      {/* Bottom Status Indicators: Dash Cooldown & Optics Mode Switcher */}
-      <div className="flex items-end justify-between w-full px-2">
+      {/* Bottom Status Indicators: Centered cleanly between Minimap and AmmoHUD */}
+      <div className="flex items-center justify-center gap-3 w-full px-2">
         {/* Dash Cooldown Bar */}
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950/60 border border-cyan-500/30 backdrop-blur-md text-[10px] tracking-widest">
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded bg-[#0a1628]/82 border border-cyan-400/25 backdrop-blur-md text-[10px] tracking-widest">
           <span className="text-cyan-400 font-bold">
             {gamepadState.connected ? '(B) / (LB)' : '[C]'} PROPULSOR
           </span>
-          <div className="w-20 h-2 bg-slate-800 rounded-full overflow-hidden border border-cyan-500/20">
+          <div className="w-16 h-1.5 bg-[#040b16] rounded-full overflow-hidden border border-cyan-400/20">
             <div
               className={`h-full transition-all duration-75 ${
                 dashCooldown <= 0
-                  ? 'bg-cyan-400 shadow-[0_0_8px_#22d3ee]'
+                  ? 'bg-cyan-400'
                   : 'bg-amber-400/80'
               }`}
               style={{ width: `${Math.round((1 - dashCooldown) * 100)}%` }}
             />
           </div>
           {dashCooldown <= 0 ? (
-            <span className="text-emerald-400 font-bold text-[9px]">LISTO</span>
+            <span className="text-cyan-300 font-bold text-[9px]">LISTO</span>
           ) : (
             <span className="text-amber-400 font-bold text-[9px]">CARGANDO</span>
           )}
         </div>
 
         {/* Optical Mode Indicator & Toggle */}
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950/60 border border-white/10 backdrop-blur-md text-[10px] tracking-widest text-slate-300">
+        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded bg-[#0a1628]/82 border border-cyan-400/20 backdrop-blur-md text-[10px] tracking-widest text-slate-300">
           <Cpu size={12} className="text-cyan-400" />
           <span>ÓPTICA:</span>
           <span
             className={`font-bold ${
               opticalMode === 'THERMAL'
-                ? 'text-rose-400'
+                ? 'text-amber-400'
                 : opticalMode === 'NIGHT_VISION'
-                  ? 'text-emerald-400'
-                  : 'text-cyan-400'
+                  ? 'text-cyan-300'
+                  : 'text-slate-100'
             }`}
           >
             {opticalMode === 'THERMAL'

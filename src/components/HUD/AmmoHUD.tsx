@@ -133,19 +133,13 @@ export const AmmoHUD = () => {
       className="absolute bottom-4 right-5 pointer-events-none z-10 w-52 max-lg:top-12 max-lg:right-2 max-lg:bottom-auto max-lg:w-40 max-lg:scale-75 max-lg:origin-top-right flex flex-col gap-1.5"
     >
       {/* Weapon Selector Indicator */}
-      <div className="flex items-center justify-between px-2.5 py-1 rounded bg-slate-950/70 border border-white/10 backdrop-blur-md text-[9px] font-mono tracking-wider">
+      <div className="flex items-center justify-between px-2.5 py-1 rounded bg-[#0a1628]/82 border border-cyan-400/25 backdrop-blur-md text-[9px] font-mono tracking-wider">
         <span className="text-slate-400">ARMA:</span>
         <span
           className={`font-orbitron font-bold ${
-            selectedWeapon === 'SCATTER_SHOTGUN'
-              ? 'text-rose-400'
-              : selectedWeapon === 'HEAVY_RAILGUN'
-                ? 'text-amber-400'
-                : selectedWeapon === 'MICRO_MISSILES'
-                  ? 'text-emerald-400'
-                  : selectedWeapon === 'CRYO_BEAM'
-                    ? 'text-sky-300'
-                    : 'text-cyan-400'
+            selectedWeapon === 'HEAVY_RAILGUN'
+              ? 'text-amber-300'
+              : 'text-cyan-300'
           }`}
         >
           {selectedWeapon === 'SCATTER_SHOTGUN'

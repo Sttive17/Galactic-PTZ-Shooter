@@ -194,28 +194,28 @@ export const PowerSelection = () => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/85 backdrop-blur-md font-mono pointer-events-auto p-6"
+      className="absolute inset-0 z-40 flex items-center justify-center bg-[#040b16]/90 backdrop-blur-md font-mono pointer-events-auto p-3 sm:p-6 overflow-y-auto"
     >
-      <div className="max-w-5xl w-full flex flex-col items-center">
+      <div className="max-w-5xl w-full max-h-[92dvh] overflow-y-auto flex flex-col items-center py-2">
         <motion.div
-          initial={{ y: -20, opacity: 0 }}
+          initial={{ y: -16, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="text-center mb-8"
+          className="text-center mb-4 sm:mb-6"
         >
-          <div className="inline-flex items-center gap-2 px-4 py-1 mb-3 bg-cyan-950/60 border border-cyan-500/40 text-cyan-400 text-xs font-bold tracking-[0.35em]">
-            <Cpu size={14} /> {isWaveMode ? `OLEADA ${currentRound}` : `NIVEL ${currentRound}`} // MEJORA DE ARMAMENTO
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 mb-2 bg-[#0a1628]/90 border border-cyan-400/35 text-cyan-400 text-[10px] font-bold tracking-[0.3em]">
+            <Cpu size={13} /> {isWaveMode ? `OLEADA ${currentRound}` : `NIVEL ${currentRound}`} // MEJORA DE ARMAMENTO
           </div>
-          <h1 className="text-3xl md:text-4xl font-orbitron font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-cyan-200 to-cyan-500 tracking-widest">
+          <h1 className="text-2xl sm:text-4xl font-orbitron font-black text-slate-100 tracking-[0.16em]">
             ELIGE 1 DE 3 PODERES
           </h1>
-          <p className="text-xs text-slate-400 tracking-widest mt-2">
+          <p className="text-[11px] text-slate-400 tracking-widest mt-1.5">
             {isWaveMode
               ? `HAZ CLICK EN UN MÓDULO O PRESIONA [1], [2] O [3] PARA INICIAR LA OLEADA ${currentRound}`
               : 'HAZ CLICK EN UN MÓDULO O PRESIONA [1], [2] O [3] PARA INICIAR EL NIVEL'}
           </p>
         </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-5 w-full">
           {powerChoices.map((powerId, index) => {
             const power = POWERS_CATALOG[powerId];
             const style = accentStyles[power.accent];
@@ -228,9 +228,9 @@ export const PowerSelection = () => {
                 animate={{ opacity: 1 }}
                 transition={{ delay: index * 0.04, duration: 0.15, ease: 'easeOut' }}
                 onClick={() => handleChoose(powerId)}
-                className={`group glass-panel tech-border border-2 p-6 text-left flex flex-col justify-between min-h-[280px] transition-colors hover:brightness-110 active:brightness-95 cursor-pointer ${style.border} ${style.bg} ${style.glow} ${
+                className={`group glass-panel tech-border border p-4 sm:p-5 text-left flex flex-col justify-between min-h-[210px] sm:min-h-[250px] transition-colors bg-[#0a1628]/88 hover:bg-[#0f223d]/95 border-cyan-400/30 hover:border-cyan-400/80 cursor-pointer ${
                   gamepadState.connected && selectedIndex === index
-                    ? 'ring-2 ring-emerald-400 scale-[1.04] shadow-[0_0_30px_rgba(52,211,153,0.7)]'
+                    ? 'ring-2 ring-amber-400 shadow-[0_0_24px_rgba(245,158,11,0.35)]'
                     : ''
                 }`}
               >

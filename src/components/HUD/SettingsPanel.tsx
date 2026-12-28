@@ -903,12 +903,45 @@ export const SettingsPanel = ({
                   }}
                   className={`px-3 py-1 text-[11px] font-bold rounded border cursor-pointer ${
                     preferences.aimAssist !== false
-                      ? 'border-emerald-500 bg-emerald-950/60 text-emerald-300'
+                      ? 'border-cyan-400 bg-cyan-950/60 text-cyan-300'
                       : 'border-slate-700 bg-slate-800/50 text-slate-400'
                   }`}
                 >
                   {preferences.aimAssist !== false ? 'ACTIVADA' : 'DESACTIVADA'}
                 </button>
+              </div>
+
+              {/* Controls Reference moved from Main Menu into Settings */}
+              <div className="p-3.5 rounded-xl bg-[#040b16]/85 border border-cyan-400/25 space-y-2">
+                <div className="text-[11px] font-orbitron font-bold tracking-[0.2em] text-cyan-400 uppercase">
+                  GUÍA DE CONTROLES
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-mono">
+                  <div className="flex justify-between gap-2 px-2.5 py-1.5 rounded bg-[#0a1628]/80 border border-slate-800">
+                    <span className="text-slate-400">Movimiento</span>
+                    <span className="text-cyan-300 font-bold">WASD + Shift + Espacio</span>
+                  </div>
+                  <div className="flex justify-between gap-2 px-2.5 py-1.5 rounded bg-[#0a1628]/80 border border-slate-800">
+                    <span className="text-slate-400">Apuntar / Disparar</span>
+                    <span className="text-cyan-300 font-bold">Ratón / Clic Izq.</span>
+                  </div>
+                  <div className="flex justify-between gap-2 px-2.5 py-1.5 rounded bg-[#0a1628]/80 border border-slate-800">
+                    <span className="text-slate-400">Zoom PTZ / Óptica</span>
+                    <span className="text-cyan-300 font-bold">Z / X · Rueda · [V]</span>
+                  </div>
+                  <div className="flex justify-between gap-2 px-2.5 py-1.5 rounded bg-[#0a1628]/80 border border-slate-800">
+                    <span className="text-slate-400">Armas / Recarga</span>
+                    <span className="text-cyan-300 font-bold">[1-5] · [R]</span>
+                  </div>
+                  <div className="flex justify-between gap-2 px-2.5 py-1.5 rounded bg-[#0a1628]/80 border border-slate-800">
+                    <span className="text-slate-400">Propulsor / EMP / Frenesí</span>
+                    <span className="text-cyan-300 font-bold">[C] · [F] · [Q]</span>
+                  </div>
+                  <div className="flex justify-between gap-2 px-2.5 py-1.5 rounded bg-[#0a1628]/80 border border-slate-800">
+                    <span className="text-slate-400">Interactuar / Mando</span>
+                    <span className="text-amber-300 font-bold">[E] · Xbox RT/LT/LB/RB</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

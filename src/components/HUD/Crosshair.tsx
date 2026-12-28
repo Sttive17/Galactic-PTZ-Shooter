@@ -85,14 +85,14 @@ export const Crosshair = () => {
         )}
       </AnimatePresence>
 
-      {/* Dynamic PTZ Indicators + FPS Controls Hint */}
-      <div className="absolute bottom-24 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2">
-        <div className="flex gap-4 lg:gap-8 text-[10px] text-cyan-400/80 font-mono tracking-widest">
+      {/* Dynamic PTZ Indicators */}
+      <div className="absolute bottom-24 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5">
+        <div className="flex gap-4 lg:gap-8 text-[10px] text-cyan-300/80 font-mono tracking-widest">
           <div>AZIMUTH: {ptz.pan.toFixed(1)}°</div>
           <div>ELEV: {ptz.tilt.toFixed(1)}°</div>
           <div>MAG: {ptz.zoom.toFixed(1)}X</div>
         </div>
-        <div className="hidden lg:block whitespace-nowrap text-[9px] text-slate-400/80 tracking-[0.2em] bg-slate-950/60 px-3 py-1 border border-slate-800/80">
+        <div className="hidden lg:block whitespace-nowrap text-[9px] text-slate-400/75 tracking-[0.18em] bg-[#0a1628]/70 px-3 py-0.5 border border-cyan-400/20 rounded">
           {autoLockStacks > 0
             ? 'WASD MOVER • ESPACIO SALTAR • Z/X ZOOM • [E] INTERACTUAR • AUTO-AIM ACTIVO • ESC PAUSA'
             : 'WASD MOVER • ESPACIO SALTAR • Z/X ZOOM • [E] INTERACTUAR • [V] ÓPTICA • ESC PAUSA'}

@@ -119,18 +119,39 @@ export const PTZCamera = () => {
       return;
     }
 
-    // Cinematic 360° galactic orbit camera when browsing Menu, Level Map, or Victory screen
-    if (mode === 'MENU' || mode === 'LEVEL_MAP' || mode === 'VICTORY') {
+    // Calm, slow cinematic showcase camera for Main Menu (clean left for title, right for Vanguard MK-IV)
+    if (mode === 'MENU') {
       const t = state.clock.elapsedTime;
-      const angle = t * 0.12;
-      const radius = 28;
+      const camX = Math.sin(t * 0.14) * 0.32;
+      const camY = 1.08 + Math.sin(t * 0.18) * 0.1;
+      const camZ = 5.35 + Math.cos(t * 0.12) * 0.18;
+
+      cameraRef.current.position.set(camX, camY, camZ);
+      cameraRef.current.lookAt(0.55, 0.0, -2.1);
+      cameraRef.current.fov = THREE.MathUtils.lerp(cameraRef.current.fov, 46, Math.min(1, clampedDelta * 5));
+      cameraRef.current.updateProjectionMatrix();
+
+      if (weaponRef.current) {
+        weaponRef.current.visible = false;
+      }
+      if (muzzleLightRef.current) {
+        muzzleLightRef.current.intensity = 0;
+      }
+      return;
+    }
+
+    // Cinematic 360° galactic orbit camera when browsing Level Map or Victory screen
+    if (mode === 'LEVEL_MAP' || mode === 'VICTORY') {
+      const t = state.clock.elapsedTime;
+      const angle = t * 0.09;
+      const radius = 26;
       const camX = Math.sin(angle) * radius;
-      const camY = 11 + Math.sin(t * 0.25) * 2.5;
+      const camY = 10 + Math.sin(t * 0.22) * 2.0;
       const camZ = -10 + Math.cos(angle) * radius;
 
       cameraRef.current.position.set(camX, camY, camZ);
-      cameraRef.current.lookAt(0, 6, -14);
-      cameraRef.current.fov = THREE.MathUtils.lerp(cameraRef.current.fov, 66, Math.min(1, clampedDelta * 6));
+      cameraRef.current.lookAt(0, 5.5, -14);
+      cameraRef.current.fov = THREE.MathUtils.lerp(cameraRef.current.fov, 60, Math.min(1, clampedDelta * 5));
       cameraRef.current.updateProjectionMatrix();
 
       if (weaponRef.current) {

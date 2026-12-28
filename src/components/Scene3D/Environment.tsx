@@ -7,6 +7,7 @@ import { useGameStore } from '../../game/gameState';
 import { getArmorTextures, getCrateTextures, getFloorTextures } from '../../game/proceduralTextures';
 import type { MapTheme, WeatherStyle } from '../../types/game';
 import { SpaceBackdrop } from './SpaceBackdrop';
+import { MenuShowcase } from './MenuShowcase';
 import {
   LivingAirborneFlock,
   LivingElectricArcs,
@@ -398,6 +399,10 @@ export const Environment = ({ dustScale = 1 }: { dustScale?: number }) => {
   });
 
   const weatherVisual = getWeatherVisual(theme.weather, theme);
+
+  if (mode === 'MENU') {
+    return <MenuShowcase />;
+  }
   const isDeepSpace = theme.skyMode === 'DEEP_SPACE';
   const isEarthDay = theme.skyMode === 'EARTH_DAY';
 
@@ -534,8 +539,8 @@ export const Environment = ({ dustScale = 1 }: { dustScale?: number }) => {
         fallbackBiomeEvent={biomeEvent}
       />
 
-      {/* Ambient Hangar Drones, Gantries & Holographic Pylons on Menu Showcase */}
-      {mode === 'MENU' && (isDeepSpace || theme.skyMode === 'ORBITAL_HORIZON') && (
+      {/* Ambient Hangar Drones, Gantries & Holographic Pylons on Level Map Showcase */}
+      {mode === 'LEVEL_MAP' && (isDeepSpace || theme.skyMode === 'ORBITAL_HORIZON') && (
         <>
           {CARGO_DRONE_CONFIGS.map((cfg, idx) => (
             <group

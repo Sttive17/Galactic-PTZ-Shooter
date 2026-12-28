@@ -80,7 +80,7 @@ export const ScoreBoard = () => {
       className="absolute top-12 right-5 flex flex-col gap-2 pointer-events-none z-10 w-52 max-lg:left-2 max-lg:right-auto max-lg:w-40 max-lg:scale-75 max-lg:origin-top-left"
     >
       {/* Card 1: Score & Compact Mission Readout */}
-      <div className="bg-slate-950/50 backdrop-blur-md border border-white/10 rounded-lg px-3.5 py-2.5 relative">
+      <div className="bg-[#0a1628]/82 backdrop-blur-md border border-cyan-400/25 rounded-lg px-3.5 py-2.5 relative">
         <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-0.5">
           <span className="tracking-[0.16em]">OBJ {targetsDestroyed}/{totalTargets}</span>
           <AnimatePresence>
@@ -127,7 +127,7 @@ export const ScoreBoard = () => {
       </div>
 
       {/* Card 2: Unified Vitals Readout */}
-      <div className="bg-slate-950/50 backdrop-blur-md border border-white/10 rounded-lg px-3.5 py-2.5 flex flex-col gap-2">
+      <div className="bg-[#0a1628]/82 backdrop-blur-md border border-cyan-400/25 rounded-lg px-3.5 py-2.5 flex flex-col gap-2">
         {/* Shield */}
         <div>
           <div className="flex items-center justify-between text-[10px] font-mono mb-1">

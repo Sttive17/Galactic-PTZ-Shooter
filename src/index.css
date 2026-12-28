@@ -1,20 +1,36 @@
 @import "tailwindcss";
 
+:root {
+  --bg-abyss: #040b16;
+  --surface-naval: #0a1628;
+  --border-titanium: rgba(34, 211, 238, 0.24);
+  --accent-cyan: #22d3ee;
+  --accent-alert: #f59e0b;
+  --text-polar: #f1f5f9;
+}
+
 html, body, #root {
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-color: #020617; /* Slate 950 */
-  color: white;
-  font-family: 'Share Tech Mono', monospace;
+  background-color: var(--bg-abyss);
+  color: var(--text-polar);
+  font-family: 'Share Tech Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* Custom scrollbar to avoid visual glitches if any */
 ::-webkit-scrollbar {
-  width: 0;
-  height: 0;
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(4, 11, 22, 0.6);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(34, 211, 238, 0.35);
+  border-radius: 9999px;
 }
 
 .scanlines {
@@ -22,46 +38,69 @@ html, body, #root {
     to bottom,
     rgba(255,255,255,0),
     rgba(255,255,255,0) 50%,
-    rgba(0,0,0,0.08) 50%,
-    rgba(0,0,0,0.08)
+    rgba(0,0,0,0.06) 50%,
+    rgba(0,0,0,0.06)
   );
   background-size: 100% 4px;
   position: absolute;
   top: 0; left: 0; right: 0; bottom: 0;
   pointer-events: none;
   z-index: 5;
-  opacity: 0.35;
+  opacity: 0.25;
 }
 
 .vignette {
   position: absolute;
   top: 0; left: 0; right: 0; bottom: 0;
-  background: radial-gradient(circle, rgba(0,0,0,0) 65%, rgba(0,0,0,0.45) 125%);
+  background: radial-gradient(circle, rgba(4,11,22,0) 62%, rgba(4,11,22,0.52) 125%);
   pointer-events: none;
   z-index: 6;
 }
 
 .glass-panel {
-  background-color: rgba(2, 6, 23, 0.75);
+  background-color: rgba(10, 22, 40, 0.82);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 8px 32px rgba(2, 6, 16, 0.55);
 }
 
 /* Tactical clipped corners */
 .tech-border {
   clip-path: polygon(
-    0 10px, 
-    10px 0, 
-    100% 0, 
-    100% calc(100% - 10px), 
-    calc(100% - 10px) 100%, 
+    0 8px,
+    8px 0,
+    100% 0,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
     0 100%
   );
 }
 
 .font-orbitron {
   font-family: 'Orbitron', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Compact menu layout for short viewports (960x540 & mobile landscape 844x390) */
+@media (max-height: 560px) {
+  .menu-compact-shell {
+    padding-top: 0.75rem !important;
+    padding-bottom: 0.75rem !important;
+  }
+  .menu-compact-title {
+    font-size: 1.75rem !important;
+    line-height: 1.05 !important;
+  }
+  .menu-compact-header {
+    margin-bottom: 0.65rem !important;
+  }
+  .menu-compact-nav {
+    gap: 0.35rem !important;
+  }
+  .menu-compact-btn {
+    padding-top: 0.45rem !important;
+    padding-bottom: 0.45rem !important;
+    font-size: 0.7rem !important;
+  }
 }
 
 @keyframes shimmer {
@@ -71,7 +110,7 @@ html, body, #root {
 }
 
 @keyframes flicker {
-  0% { opacity: 0.8; }
-  50% { opacity: 0.75; }
-  100% { opacity: 0.8; }
+  0% { opacity: 0.85; }
+  50% { opacity: 0.78; }
+  100% { opacity: 0.85; }
 }

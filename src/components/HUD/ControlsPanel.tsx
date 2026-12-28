@@ -361,7 +361,7 @@ export const ControlsPanel = () => {
       initial={{ x: -30, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={{ type: 'spring', stiffness: 300, damping: 25, delay: 0.2 }}
-      className="absolute bottom-4 left-5 p-1.5 bg-slate-950/50 backdrop-blur-md border border-white/10 rounded-lg w-56 pointer-events-none z-10"
+      className="absolute bottom-4 left-5 p-1.5 bg-[#0a1628]/82 backdrop-blur-md border border-cyan-400/25 rounded-lg w-56 pointer-events-none z-10"
     >
       <div className="flex justify-center">
         <canvas

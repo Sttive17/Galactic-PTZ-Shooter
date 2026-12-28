@@ -31,7 +31,7 @@ export const PauseMenu = () => {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md pointer-events-auto p-4"
+          className="absolute inset-0 z-50 flex items-center justify-center bg-[#040b16]/88 backdrop-blur-md pointer-events-auto p-3 sm:p-4"
         >
           <motion.div
             initial={{ opacity: 0 }}
