@@ -41,7 +41,7 @@ const ModelCraft = ({
       anims[0];
     if (clip) {
       const action = m.clipAction(clip);
-      action.play();
+      action.reset().fadeIn(0.2).play();
     }
     return m;
   }, [model]);

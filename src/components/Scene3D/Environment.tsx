@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { MeshReflectorMaterial } from '@react-three/drei';
 import { ARENA_CENTER_Z, ARENA_MAX_RADIUS } from '../../game/config';
 import { disposeObject3D } from '../../game/disposal';
 import { useGameStore } from '../../game/gameState';
 import { getArmorTextures, getCrateTextures, getFloorTextures } from '../../game/proceduralTextures';
 import type { MapTheme, WeatherStyle } from '../../types/game';
 import { SpaceBackdrop } from './SpaceBackdrop';
+import { ProceduralInstancingLayer } from './ProceduralInstancingLayer';
+import { VolumetricLightShafts } from './VolumetricLightShafts';
 import {
   LivingAirborneFlock,
   LivingElectricArcs,
@@ -94,18 +97,19 @@ export const Environment = ({ dustScale = 1 }: { dustScale?: number }) => {
       floorMaterial: new THREE.MeshStandardMaterial({
         color: theme.floorColor,
         map: floorTex.map,
-        bumpMap: floorTex.bumpMap,
-        bumpScale: 0.12,
+        normalMap: floorTex.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
         roughnessMap: floorTex.roughnessMap,
+        metalnessMap: floorTex.metalnessMap,
         roughness: Math.max(0.35, theme.floorRoughness),
-        metalness: Math.min(0.65, theme.floorMetalness),
-        envMapIntensity: 1.1,
+        metalness: Math.min(0.68, theme.floorMetalness),
+        envMapIntensity: 1.15,
       }),
       wallMat: new THREE.MeshStandardMaterial({
         color: theme.wallColor,
         map: armorTex.map,
-        bumpMap: armorTex.bumpMap,
-        bumpScale: 0.14,
+        normalMap: armorTex.normalMap,
+        normalScale: new THREE.Vector2(0.9, 0.9),
         roughness: 0.32,
         metalness: 0.62,
         envMapIntensity: 1.35,
@@ -113,8 +117,8 @@ export const Environment = ({ dustScale = 1 }: { dustScale?: number }) => {
       crateMat: new THREE.MeshStandardMaterial({
         color: theme.crateColor,
         map: crateTex.map,
-        bumpMap: crateTex.bumpMap,
-        bumpScale: 0.16,
+        normalMap: crateTex.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
         roughness: 0.44,
         metalness: 0.45,
       }),
@@ -452,6 +456,8 @@ export const Environment = ({ dustScale = 1 }: { dustScale?: number }) => {
         castShadow={enableShadows}
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.04}
         shadow-camera-far={210}
         shadow-camera-left={-78}
         shadow-camera-right={78}
@@ -706,6 +712,61 @@ export const Environment = ({ dustScale = 1 }: { dustScale?: number }) => {
         <planeGeometry args={[340, 340]} />
         <primitive object={materials.floorMaterial} attach="material" />
       </mesh>
+
+      {/* Planar Reflections Central Tactical Runway Strip (enabled when environmentReflections is active) */}
+      {graphics.environmentReflections && !isEarthDay && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, ARENA_CENTER_Z]}>
+          <planeGeometry args={[16, 74]} />
+          <MeshReflectorMaterial
+            blur={[280, 90]}
+            resolution={256}
+            mixBlur={0.9}
+            mixStrength={1.25}
+            roughness={0.32}
+            depthScale={0.5}
+            color={theme.floorColor}
+            metalness={0.72}
+            mirror={0.45}
+          />
+        </mesh>
+      )}
+
+      {/* Procedural GPU-Instanced Perimeter Structural Bollards (108 instances, 1 draw call) */}
+      <ProceduralInstancingLayer theme={theme} />
+
+      {/* Volumetric Overhead Skylight Shafts */}
+      {!isEarthDay && (
+        <VolumetricLightShafts
+          shafts={[
+            {
+              position: [0, 12, -56],
+              topRadius: 1.4,
+              bottomRadius: 6.2,
+              height: 23,
+              color: theme.primaryGlow,
+              opacity: 0.13,
+            },
+            {
+              position: [-26, 12, -18],
+              rotation: [0, 0, -0.12],
+              topRadius: 0.9,
+              bottomRadius: 4.0,
+              height: 22,
+              color: theme.primaryGlow,
+              opacity: 0.09,
+            },
+            {
+              position: [26, 12, -18],
+              rotation: [0, 0, 0.12],
+              topRadius: 0.9,
+              bottomRadius: 4.0,
+              height: 22,
+              color: theme.secondaryGlow,
+              opacity: 0.08,
+            },
+          ]}
+        />
+      )}
 
       {/* Floor Grid Overlay (220x110) */}
       <gridHelper

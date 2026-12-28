@@ -3,12 +3,15 @@ import * as THREE from 'three';
 export interface FloorTextureSet {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
+  metalnessMap: THREE.CanvasTexture;
 }
 
 export interface DualTextureSet {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
 }
 
 let cachedFloor: FloorTextureSet | null = null;
@@ -21,6 +24,52 @@ function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRe
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
   return [canvas, ctx];
+}
+
+/**
+ * Generates a real tangent-space PBR Normal Map from a grayscale height/bump canvas
+ * using a Sobel filter kernel.
+ */
+function heightToNormalCanvas(heightCanvas: HTMLCanvasElement, strength = 2.4): HTMLCanvasElement {
+  const w = heightCanvas.width;
+  const h = heightCanvas.height;
+  const srcCtx = heightCanvas.getContext('2d')!;
+  const src = srcCtx.getImageData(0, 0, w, h).data;
+  const [outCanvas, outCtx] = makeCanvas(w, h);
+  const outImg = outCtx.createImageData(w, h);
+  const dst = outImg.data;
+
+  const sample = (x: number, y: number) => {
+    const cx = (x + w) % w;
+    const cy = (y + h) % h;
+    return src[(cy * w + cx) * 4] / 255;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = sample(x - 1, y - 1);
+      const t = sample(x, y - 1);
+      const tr = sample(x + 1, y - 1);
+      const l = sample(x - 1, y);
+      const r = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1);
+      const b = sample(x, y + 1);
+      const br = sample(x + 1, y + 1);
+
+      const dX = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dY = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      const dZ = 1.0;
+      const invLen = 1 / Math.sqrt(dX * dX + dY * dY + dZ * dZ);
+
+      const idx = (y * w + x) * 4;
+      dst[idx] = Math.round((-dX * invLen * 0.5 + 0.5) * 255);
+      dst[idx + 1] = Math.round((-dY * invLen * 0.5 + 0.5) * 255);
+      dst[idx + 2] = Math.round((dZ * invLen * 0.5 + 0.5) * 255);
+      dst[idx + 3] = 255;
+    }
+  }
+  outCtx.putImageData(outImg, 0, 0);
+  return outCanvas;
 }
 
 function finalizeTexture(
@@ -166,10 +215,13 @@ export function getFloorTextures(): FloorTextureSet {
     }
   }
 
+  const normalCanvas = heightToNormalCanvas(bumpCanvas, 2.2);
   cachedFloor = {
     map: finalizeTexture(colorCanvas, true, 28, 28, 8),
     bumpMap: finalizeTexture(bumpCanvas, false, 28, 28, 8),
+    normalMap: finalizeTexture(normalCanvas, false, 28, 28, 8),
     roughnessMap: finalizeTexture(roughCanvas, false, 28, 28, 8),
+    metalnessMap: finalizeTexture(bumpCanvas, false, 28, 28, 8),
   };
   return cachedFloor;
 }
@@ -266,9 +318,11 @@ export function getArmorTextures(): DualTextureSet {
     }
   }
 
+  const normalCanvas = heightToNormalCanvas(bumpCanvas, 2.5);
   cachedArmor = {
     map: finalizeTexture(colorCanvas, true, 2, 2, 4),
     bumpMap: finalizeTexture(bumpCanvas, false, 2, 2, 4),
+    normalMap: finalizeTexture(normalCanvas, false, 2, 2, 4),
   };
   return cachedArmor;
 }
@@ -338,9 +392,11 @@ export function getCrateTextures(): DualTextureSet {
   cCtx.fillStyle = '#cbd5e1';
   cCtx.fillRect(size / 2 - 20, size / 2 + 2, 40, 4);
 
+  const normalCanvas = heightToNormalCanvas(bumpCanvas, 2.6);
   cachedCrate = {
     map: finalizeTexture(colorCanvas, true, 1, 1, 4),
     bumpMap: finalizeTexture(bumpCanvas, false, 1, 1, 4),
+    normalMap: finalizeTexture(normalCanvas, false, 1, 1, 4),
   };
   return cachedCrate;
 }

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
 import { usePreloadedModel } from '../../game/modelLoader';
 import { useGameStore } from '../../game/gameState';
 import { SKIN_CATALOG } from '../../game/armory';
+import { VolumetricLightShafts } from './VolumetricLightShafts';
 
 const MENU_STAR_COUNT = 800;
 const MENU_DUST_COUNT = 160;
@@ -27,6 +29,7 @@ function makePrng(seed: number): () => number {
 export const MenuShowcase = () => {
   const shipModel = usePreloadedModel('PLAYER_SHIP');
   const activeSkin = useGameStore((state) => state.armory.activeSkin);
+  const enableReflections = useGameStore((state) => state.settings.graphics.environmentReflections);
   const skin = SKIN_CATALOG[activeSkin];
 
   const shipGroupRef = useRef<THREE.Group>(null);
@@ -119,12 +122,27 @@ export const MenuShowcase = () => {
       <color attach="background" args={['#040b16']} />
       <fogExp2 attach="fog" args={['#040b16', 0.018]} />
 
-      {/* Calibrated 3-point cinematic lighting rig */}
+      {/* Calibrated 3-point cinematic lighting rig with Directional Key Light */}
       <hemisphereLight args={['#38bdf8', '#040b16', 0.72]} />
       <directionalLight position={[-3, 6, 5]} intensity={2.2} color="#e2f1ff" />
       <directionalLight position={[6, 3, -4]} intensity={1.5} color="#22d3ee" />
       <pointLight ref={rimLightRef} position={[3.6, 1.4, -2.4]} intensity={3.4} distance={15} color="#22d3ee" />
       <pointLight position={[1.4, -1.2, -3.5]} intensity={1.2} distance={10} color="#f59e0b" />
+
+      {/* Volumetric overhead hangar god-ray illuminating the Vanguard MK-IV */}
+      <VolumetricLightShafts
+        shafts={[
+          {
+            position: [2.75, 2.8, -4.6],
+            rotation: [0.06, 0, -0.14],
+            topRadius: 0.7,
+            bottomRadius: 3.4,
+            height: 9.5,
+            color: '#22d3ee',
+            opacity: 0.14,
+          },
+        ]}
+      />
 
       {/* Calm distant starfield */}
       <points ref={starsRef} geometry={starGeo}>
@@ -203,8 +221,24 @@ export const MenuShowcase = () => {
           )}
         </group>
 
-        {/* Precision orbital docking telemetry rings beneath the ship */}
+        {/* Precision orbital docking telemetry rings & Planar Reflection pad beneath the ship */}
         <group position={[0, -1.45, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          {enableReflections && (
+            <mesh position={[0, 0, -0.02]}>
+              <circleGeometry args={[2.25, 48]} />
+              <MeshReflectorMaterial
+                blur={[240, 80]}
+                resolution={256}
+                mixBlur={0.85}
+                mixStrength={1.6}
+                roughness={0.28}
+                depthScale={0.6}
+                color="#071324"
+                metalness={0.75}
+                mirror={0.55}
+              />
+            </mesh>
+          )}
           <mesh>
             <ringGeometry args={[1.82, 1.88, 64]} />
             <meshBasicMaterial color="#22d3ee" transparent opacity={0.36} toneMapped={false} />

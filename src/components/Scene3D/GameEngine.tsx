@@ -7,6 +7,7 @@ import { useGameStore } from '../../game/gameState';
 import { getModelUrl } from '../../game/modelLoader';
 import { Environment } from './Environment';
 import { MenuShowcase } from './MenuShowcase';
+import { PostProcessingPipeline } from './PostProcessingPipeline';
 import { PTZCamera } from './PTZCamera';
 import { Targets } from './Targets';
 import { AllyDrones } from './AllyDrones';
@@ -278,6 +279,12 @@ export const GameEngine = () => {
             <RaycasterSystem />
           </>
         ) : null}
+
+        {/* Native Three.js EffectComposer: Emissive Bloom + Filmic Color Grading */}
+        <PostProcessingPipeline
+          enabled={Boolean(graphics.complexShaders) && frameloop === 'always'}
+          brightness={brightness}
+        />
       </Canvas>
     </div>
   );
