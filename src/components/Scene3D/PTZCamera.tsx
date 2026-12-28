@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGameStore } from '../../game/gameState';
+import { BALANCE } from '../../game/balance';
 import { SceneState } from '../../game/sceneState';
 import { WeaponViewmodel } from './WeaponViewmodel';
 
@@ -257,9 +258,9 @@ export const PTZCamera = () => {
       SceneState.playerPosition.z
     );
 
-    // 4. Screen Shake Logic (local ref decay eliminates 60Hz Zustand setState churn)
+    // 4. Screen Shake Logic (local ref decay driven by centralized BALANCE config)
     if (cameraShake > localShakeRef.current) {
-      localShakeRef.current = Math.min(cameraShake, 0.72);
+      localShakeRef.current = Math.min(cameraShake, BALANCE.camera.maxShake);
     }
     if (localShakeRef.current > 0) {
       if (preferences?.cameraShake ?? true) {
@@ -271,7 +272,7 @@ export const PTZCamera = () => {
         );
         cameraRef.current.position.add(_shakeOffset);
 
-        localShakeRef.current = Math.max(0, localShakeRef.current - clampedDelta * 3.8);
+        localShakeRef.current = Math.max(0, localShakeRef.current - clampedDelta * BALANCE.camera.shakeDecayRate);
         if (localShakeRef.current <= 0 && cameraShake > 0) {
           useGameStore.setState({ cameraShake: 0 });
         }

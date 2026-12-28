@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useGameStore } from '../../game/gameState';
+import { BALANCE } from '../../game/balance';
 import { SceneState } from '../../game/sceneState';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -19,8 +20,9 @@ export const Crosshair = () => {
       const el = hitmarkerRef.current;
       if (el) {
         const ageMs = performance.now() - SceneState.lastHitTime;
-        if (SceneState.lastHitTime > 0 && ageMs >= 0 && ageMs < 180) {
-          const progress = ageMs / 180;
+        const duration = BALANCE.combat.hitmarkerDurationMs;
+        if (SceneState.lastHitTime > 0 && ageMs >= 0 && ageMs < duration) {
+          const progress = ageMs / duration;
           const opacity = Math.max(0, 1 - progress);
           const scale = SceneState.lastHitKill ? 1.25 - progress * 0.2 : 1.05 - progress * 0.12;
           el.style.opacity = opacity.toFixed(2);

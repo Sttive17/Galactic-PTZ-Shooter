@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import type { Target, EnemyArchetype, BossStyle } from '../../types/game';
 import { SceneState } from '../../game/sceneState';
 import { ARENA_CENTER_Z, ARENA_MAX_RADIUS } from '../../game/config';
+import { BALANCE } from '../../game/balance';
 import {
   useGameStore,
   isBossRound,
@@ -1846,7 +1847,10 @@ export const Targets = () => {
           const rawX = isFlankingClass ? Math.cos(flankAngle) * 36 : (Math.random() - 0.5) * 76;
           const isGroundSpawn = enemyType === 'JUGGERNAUT' || enemyType === 'ARTILLERY' || enemyType === 'SNIPER';
           const rawY = isGroundSpawn ? 1.25 : 4.5 + Math.random() * 9.0;
-          const rawZ = isFlankingClass ? 14 + Math.sin(flankAngle) * 34 : -24 - Math.random() * 34;
+          // Guarantee enemies spawn in the forward sector (never silently behind the player at z=+14)
+          const rawZ = isFlankingClass
+            ? Math.min(BALANCE.spawn.maxForwardZ, -10 - Math.abs(Math.sin(flankAngle)) * 34)
+            : -24 - Math.random() * 34;
           const pos = getSafeSpawnPosition(rawX, rawY, rawZ);
 
           const cappedRound = Math.min(30, currentRound);
