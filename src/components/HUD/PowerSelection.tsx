@@ -351,7 +351,7 @@ export const ActivePowersBar = () => {
   if (entries.length === 0) return null;
 
   return (
-    <div className="absolute top-12 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1.5 pointer-events-none z-20 max-w-md">
+    <div className="absolute top-16 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1.5 pointer-events-none z-20 max-w-md">
       {entries.map(([id, count]) => {
         const power = POWERS_CATALOG[id];
         const style = accentStyles[power.accent];
