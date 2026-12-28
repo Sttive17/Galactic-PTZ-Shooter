@@ -1978,7 +1978,8 @@ export const Targets = () => {
           });
         }
       }
-      setTargets((prev) => [...prev]);
+      // Note: Do NOT call setTargets((prev) => [...prev]) here — individual enemy meshes
+      // read live health from SceneState.targets inside useFrame, avoiding full-tree React re-renders per bullet hit.
     };
   }, []);
 

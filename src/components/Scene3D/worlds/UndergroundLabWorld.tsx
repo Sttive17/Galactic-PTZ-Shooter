@@ -7,8 +7,6 @@ import type { InstanceTransform, WorldMaterialProps } from './worldConstants';
 const LAB_STEAM_VENTS: [number, number, number][] = [
   [-22, 0, -44],
   [22, 0, -44],
-  [-26, 0, -8],
-  [26, 0, -8],
 ];
 const LAB_TRUSS_ZS = [-68, -48, -28, -8, 12, 32];
 const FLANK_WALL_ZS = [-68, -52, -36, -20, -4, 12, 28, 44];
@@ -26,13 +24,21 @@ export const UndergroundLabWorld = ({
   const reactorRing1Ref = useRef<THREE.Mesh>(null);
   const reactorRing2Ref = useRef<THREE.Mesh>(null);
   const beaconMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const dishRefs = useRef<(THREE.Group | null)[]>([]);
 
-  const { girderInstances, strutInstances, floodInstances, chevronInstances } = useMemo(() => {
+  const {
+    girderInstances,
+    strutInstances,
+    floodInstances,
+    chevronInstances,
+    perimeterWallInstances,
+    perimeterColInstances,
+  } = useMemo(() => {
     const girders: InstanceTransform[] = [];
     const struts: InstanceTransform[] = [];
     const floods: InstanceTransform[] = [];
     const chevrons: InstanceTransform[] = [];
+    const pWalls: InstanceTransform[] = [];
+    const pCols: InstanceTransform[] = [];
 
     for (const tz of LAB_TRUSS_ZS) {
       girders.push({ pos: [0, 22.5, tz], scale: [148, 1.2, 1.8] });
@@ -54,11 +60,35 @@ export const UndergroundLabWorld = ({
       chevrons.push({ pos: [0, 0.035, cz], scale: [3.2, 0.02, 0.35] });
     }
 
+    // GPU-Instanced perimeter hangar walls & columns (replaces 57 individual GLB draws with 2 instanced draw calls)
+    for (const wx of [-54, -36, -18, 18, 36, 54]) {
+      pWalls.push({ pos: [wx, 7.5, -86], scale: [18, 15, 2.2] });
+    }
+    for (const cx of [-45, -27, -9, 9, 27, 45]) {
+      pCols.push({ pos: [cx, 8.2, -84.6], scale: [2.2, 16.4, 2.4] });
+    }
+    for (const wz of FLANK_WALL_ZS) {
+      pWalls.push({ pos: [-76, 7.5, wz], scale: [2.2, 15, 16] });
+      pWalls.push({ pos: [76, 7.5, wz], scale: [2.2, 15, 16] });
+    }
+    for (const cz of FLANK_COL_ZS) {
+      pCols.push({ pos: [-74.6, 8.2, cz], scale: [2.4, 16.4, 2.2] });
+      pCols.push({ pos: [74.6, 8.2, cz], scale: [2.4, 16.4, 2.2] });
+    }
+    for (const sx of [-54, -36, -18, 0, 18, 36, 54]) {
+      pWalls.push({ pos: [sx, 7.5, 66], scale: [18, 15, 2.2] });
+    }
+    for (const scx of [-45, -27, -9, 9, 27, 45]) {
+      pCols.push({ pos: [scx, 8.2, 64.6], scale: [2.2, 16.4, 2.4] });
+    }
+
     return {
       girderInstances: girders,
       strutInstances: struts,
       floodInstances: floods,
       chevronInstances: chevrons,
+      perimeterWallInstances: pWalls,
+      perimeterColInstances: pCols,
     };
   }, []);
 
@@ -106,10 +136,6 @@ export const UndergroundLabWorld = ({
     if (beaconMatRef.current) {
       beaconMatRef.current.opacity = 0.35 + Math.max(0, Math.sin(t * 3.2)) * 0.65;
     }
-    for (let i = 0; i < dishRefs.current.length; i++) {
-      const dish = dishRefs.current[i];
-      if (dish) dish.rotation.y = Math.sin(t * 0.42 + i * 1.6) * 0.7;
-    }
   });
 
   return (
@@ -125,44 +151,18 @@ export const UndergroundLabWorld = ({
         <meshStandardMaterial color="#091220" roughness={0.78} metalness={0.35} />
       </mesh>
 
-      {/* Instanced Overhead Trusses, Struts, Recessed Lights & Central Guidance Chevrons */}
+      {/* Instanced Overhead Trusses, Struts, Recessed Lights, Chevrons & Perimeter Bulkheads */}
       <InstancedBoxGroup items={girderInstances} material={wallMat} />
       <InstancedBoxGroup items={strutInstances} material={crateMat} />
       <InstancedBoxGroup items={floodInstances} material={floodMat} />
       <InstancedBoxGroup items={chevronInstances} material={chevronMat} />
+      <InstancedBoxGroup items={perimeterWallInstances} material={wallMat} />
+      <InstancedBoxGroup items={perimeterColInstances} material={crateMat} />
 
       {/* North Armored Blast Gate Bastion (z: -86m, perimeter framing behind Reactor) */}
       <ModelProp modelKey="HANGAR_DOOR" scale={6.2} position={[0, 0, -86]} />
-      {[-18, -36, -54, 18, 36, 54].map((wx) => (
-        <ModelProp key={`nwall-${wx}`} modelKey="HANGAR_WALL" scale={5.0} position={[wx, 0, -86]} />
-      ))}
-      {[-9, 9, -27, 27, -45, 45].map((cx) => (
-        <ModelProp key={`ncol-${cx}`} modelKey="HANGAR_COLUMN" scale={5.0} position={[cx, 0, -86]} />
-      ))}
 
-      {/* West & East Flank Perimeter Walls & Columns (x: ±76m) */}
-      {FLANK_WALL_ZS.map((wz) => (
-        <ModelProp key={`wwall-${wz}`} modelKey="HANGAR_WALL" scale={5.0} position={[-76, 0, wz]} rotation={[0, Math.PI / 2, 0]} />
-      ))}
-      {FLANK_COL_ZS.map((cz) => (
-        <ModelProp key={`wcol-${cz}`} modelKey="HANGAR_COLUMN" scale={5.0} position={[-75, 0, cz]} />
-      ))}
-      {FLANK_WALL_ZS.map((wz) => (
-        <ModelProp key={`ewall-${wz}`} modelKey="HANGAR_WALL" scale={5.0} position={[76, 0, wz]} rotation={[0, -Math.PI / 2, 0]} />
-      ))}
-      {FLANK_COL_ZS.map((cz) => (
-        <ModelProp key={`ecol-${cz}`} modelKey="HANGAR_COLUMN" scale={5.0} position={[75, 0, cz]} />
-      ))}
-
-      {/* South Wall Enclosure (z: +66m) */}
-      {[-54, -36, -18, 0, 18, 36, 54].map((sx) => (
-        <ModelProp key={`swall-${sx}`} modelKey="HANGAR_WALL" scale={5.0} position={[sx, 0, 66]} />
-      ))}
-      {[-45, -27, -9, 9, 27, 45].map((scx) => (
-        <ModelProp key={`scol-${scx}`} modelKey="HANGAR_COLUMN" scale={5.0} position={[scx, 0, 66]} />
-      ))}
-
-      {/* Perimeter Catwalk Gantries (x: ±70m) — Structural framing, rotating telemetry dishes & emergency beacons */}
+      {/* Perimeter Catwalk Gantries (x: ±70m) — Structural framing & clean cyan/amber trim */}
       {[-70, 70].map((gx, gIdx) => (
         <group key={`gantry-${gx}`} position={[gx, 6.0, -10]}>
           <mesh material={wallMat}>
@@ -171,14 +171,6 @@ export const UndergroundLabWorld = ({
           <mesh position={[gx > 0 ? -2.2 : 2.2, 0.65, 0]} material={gIdx === 0 ? primaryGlowMat : secondaryGlowMat}>
             <boxGeometry args={[0.08, 0.55, 118]} />
           </mesh>
-          <group
-            ref={(el) => {
-              dishRefs.current[gIdx] = el;
-            }}
-            position={[0, 1.25, -24]}
-          >
-            <ModelProp modelKey="SATELLITE_DISH" scale={0.95} />
-          </group>
         </group>
       ))}
 
@@ -189,10 +181,6 @@ export const UndergroundLabWorld = ({
           <meshBasicMaterial ref={bx === -14 ? beaconMatRef : undefined} color="#f59e0b" transparent opacity={0.85} toneMapped={false} />
         </mesh>
       ))}
-
-      {/* Perimeter Access Stairs & Modular Floor Plates */}
-      <ModelProp modelKey="HANGAR_STAIRS" scale={2.6} position={[-67, 0, 14]} rotation={[0, Math.PI / 2, 0]} />
-      <ModelProp modelKey="HANGAR_STAIRS" scale={2.6} position={[67, 0, 14]} rotation={[0, -Math.PI / 2, 0]} />
 
       {/* PRIMARY FOCAL POINT: HANGAR QUANTUM REACTOR (Center-North: x = 0, z = -56m) */}
       <group position={[0, 0, -56]}>
@@ -252,11 +240,9 @@ export const UndergroundLabWorld = ({
         <ModelProp modelKey="CONTAINER" scale={2.0} position={[-7.5, 0, 6]} rotation={[0, 0.3, 0]} />
       </group>
 
-      {/* EAST LOGISTICS BAY: Cover Containers & Rover */}
+      {/* EAST LOGISTICS BAY: Parked Rover (clean silhouette, low draw-call footprint) */}
       <group position={[54, 0, -32]}>
         <ModelProp modelKey="ROVER" scale={2.4} position={[0, 0, 0]} rotation={[0, -0.4, 0]} />
-        <ModelProp modelKey="CONTAINER_TALL" scale={2.0} position={[6.5, 0, 5.5]} rotation={[0, -0.2, 0]} />
-        <ModelProp modelKey="SCIFI_CRATE" scale={2.2} position={[-5.5, 0, 6]} />
       </group>
 
       {/* Central Tactical Route Guide Ring */}

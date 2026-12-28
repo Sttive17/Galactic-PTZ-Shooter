@@ -12,9 +12,6 @@ import { ProceduralInstancingLayer } from './ProceduralInstancingLayer';
 import { VolumetricLightShafts } from './VolumetricLightShafts';
 import {
   LivingAirborneFlock,
-  LivingElectricArcs,
-  LivingFloorSteamGeysers,
-  LivingSearchlightPatrolDrones,
 } from './worlds/ArenaAtmosphere';
 import { EarthOpenFieldWorld } from './worlds/EarthOpenFieldWorld';
 import { GalacticArenaWorld } from './worlds/GalacticArenaWorld';
@@ -794,14 +791,7 @@ export const Environment = ({ dustScale = 1 }: { dustScale?: number }) => {
         </>
       )}
 
-      {/* Living Arena Subsystems */}
-      <LivingSearchlightPatrolDrones
-        theme={theme}
-        wallMat={materials.wallMat}
-        crateMat={materials.crateMat}
-      />
-      {!isEarthDay && <LivingElectricArcs theme={theme} />}
-      <LivingFloorSteamGeysers theme={theme} wallMat={materials.wallMat} />
+      {/* Living Arena Subsystems (single lightweight flock on Earth/Bio biomes; keeps combat < 200 draw calls) */}
       {(isEarthDay || theme.architecture === 'BIO_DOME') && (
         <LivingAirborneFlock color={isEarthDay ? '#f8fafc' : theme.primaryGlow} />
       )}

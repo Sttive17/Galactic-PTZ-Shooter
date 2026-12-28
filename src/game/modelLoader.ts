@@ -220,6 +220,41 @@ export function preloadModels(keys: readonly ModelKey[]): void {
   }
 }
 
+const MAX_POOL_PER_KEY = 16;
+const modelPool = new Map<ModelKey, THREE.Group[]>();
+
+/**
+ * Acquires a ready-to-use clone from the object pool (zero clone/GC cost for respawning enemies)
+ * or clones once when the pool is empty.
+ */
+export function acquirePooledModel(key: ModelKey, source: THREE.Group): THREE.Group {
+  if (!source.userData?.isSkinned) {
+    const bucket = modelPool.get(key);
+    if (bucket && bucket.length > 0) {
+      const reused = bucket.pop()!;
+      reused.visible = true;
+      reused.position.set(0, 0, 0);
+      reused.rotation.set(0, 0, 0);
+      reused.scale.set(1, 1, 1);
+      return reused;
+    }
+  }
+  return cloneModel(source);
+}
+
+/**
+ * Returns a non-skinned clone to the object pool for instant reuse by future waves/enemies.
+ */
+export function releasePooledModel(key: ModelKey, instance: THREE.Group): void {
+  if (instance.userData?.isSkinned) return;
+  const bucket = modelPool.get(key) ?? [];
+  if (bucket.length < MAX_POOL_PER_KEY) {
+    instance.visible = false;
+    bucket.push(instance);
+    modelPool.set(key, bucket);
+  }
+}
+
 export function usePreloadedModel(key: ModelKey): THREE.Group | null {
   const relPath = MODEL_PATHS[key];
   const url = getModelUrl(relPath);
@@ -242,8 +277,17 @@ export function usePreloadedModel(key: ModelKey): THREE.Group | null {
     };
   }, [key, url]);
 
-  return useMemo(() => {
+  const instance = useMemo(() => {
     if (!cachedScene) return null;
-    return cloneModel(cachedScene);
-  }, [cachedScene]);
+    return acquirePooledModel(key, cachedScene);
+  }, [key, cachedScene]);
+
+  useEffect(() => {
+    if (!instance) return;
+    return () => {
+      releasePooledModel(key, instance);
+    };
+  }, [key, instance]);
+
+  return instance;
 }

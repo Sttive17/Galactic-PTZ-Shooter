@@ -33,8 +33,8 @@ export const tests = [
       const combatStats = await page.evaluate(() => window.__PERF_STATS__ || null);
       assert(combatStats !== null, 'window.__PERF_STATS__ must update in combat');
       assert(
-        combatStats.drawCalls <= 400,
-        `Level 1 combat draw calls must stay bounded (<= 400), got ${combatStats.drawCalls}`
+        combatStats.drawCalls <= 200,
+        `Level 1 combat draw calls must stay strictly <= 200, got ${combatStats.drawCalls}`
       );
       assert(
         combatStats.geometries <= 500,

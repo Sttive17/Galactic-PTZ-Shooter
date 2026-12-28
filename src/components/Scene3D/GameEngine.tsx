@@ -4,7 +4,7 @@ import { Environment as DreiEnvironment } from '@react-three/drei';
 import * as THREE from 'three';
 import { audioSystem } from '../../game/AudioSystem';
 import { useGameStore } from '../../game/gameState';
-import { getModelUrl } from '../../game/modelLoader';
+import { getModelUrl, preloadModels } from '../../game/modelLoader';
 import { Environment } from './Environment';
 import { MenuShowcase } from './MenuShowcase';
 import { PostProcessingPipeline } from './PostProcessingPipeline';
@@ -162,6 +162,21 @@ function AutoQualityAndTelemetry({
   return null;
 }
 
+function ShaderPrecompiler({ activeKey }: { activeKey: string }) {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      try {
+        gl.compile(scene, camera);
+      } catch {
+        // Ignore if context is lost during teardown
+      }
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [gl, scene, camera, activeKey]);
+  return null;
+}
+
 export const GameEngine = () => {
   const graphics = useGameStore((state) => state.settings.graphics);
   const mode = useGameStore((state) => state.mode);
@@ -203,7 +218,12 @@ export const GameEngine = () => {
   const runtimeDustScale = autoQualityActive && scaledDust.key === scaleKey ? scaledDust.value : 1;
 
   useEffect(() => {
+    // Preload core combat crafts in the background once the menu is idle so Level 1 spawns smoothly
+    const timer = window.setTimeout(() => {
+      preloadModels(['DRONE_SCOUT', 'DRONE_GUNNER', 'WEAPON_RIFLE_PLASMA', 'SCIFI_CRATE']);
+    }, 900);
     return () => {
+      window.clearTimeout(timer);
       audioSystem.stopCombatLoopSfx();
     };
   }, []);
@@ -242,6 +262,7 @@ export const GameEngine = () => {
         }}
       >
         <ExposureController brightness={brightness} rendererRef={rendererRef} />
+        <ShaderPrecompiler activeKey={`${mode}:${isActiveCombat}`} />
         <AutoQualityAndTelemetry
           enabled={autoQualityActive}
           baseDpr={baseDpr}
