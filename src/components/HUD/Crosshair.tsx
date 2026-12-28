@@ -12,29 +12,60 @@ export const Crosshair = () => {
   const autoLockStacks = activePowers.SMART_AUTOLOCK || 0;
 
   const hitmarkerRef = useRef<HTMLDivElement>(null);
+  const dmgArcRef = useRef<HTMLDivElement>(null);
+  const tickLeftRef = useRef<HTMLDivElement>(null);
+  const tickRightRef = useRef<HTMLDivElement>(null);
+  const tickTopRef = useRef<HTMLDivElement>(null);
+  const tickBottomRef = useRef<HTMLDivElement>(null);
 
-  // Zero-GC 60fps tactile hitmarker flash driven directly by SceneState timestamps
+  // Zero-GC 60fps loop: Hitmarker + Dynamic Recoil Spread Bloom + Directional Damage Arc
   useEffect(() => {
     let rafId = 0;
-    const updateHitmarker = () => {
-      const el = hitmarkerRef.current;
-      if (el) {
-        const ageMs = performance.now() - SceneState.lastHitTime;
+    const update = () => {
+      const now = performance.now();
+
+      // 1. Tactile Hitmarker X
+      const hm = hitmarkerRef.current;
+      if (hm) {
+        const ageMs = now - SceneState.lastHitTime;
         const duration = BALANCE.combat.hitmarkerDurationMs;
         if (SceneState.lastHitTime > 0 && ageMs >= 0 && ageMs < duration) {
           const progress = ageMs / duration;
           const opacity = Math.max(0, 1 - progress);
           const scale = SceneState.lastHitKill ? 1.25 - progress * 0.2 : 1.05 - progress * 0.12;
-          el.style.opacity = opacity.toFixed(2);
-          el.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
-          el.style.color = SceneState.lastHitKill || SceneState.lastHitCrit ? '#f59e0b' : '#22d3ee';
-        } else if (el.style.opacity !== '0') {
-          el.style.opacity = '0';
+          hm.style.opacity = opacity.toFixed(2);
+          hm.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+          hm.style.color = SceneState.lastHitKill || SceneState.lastHitCrit ? '#f59e0b' : '#22d3ee';
+        } else if (hm.style.opacity !== '0') {
+          hm.style.opacity = '0';
         }
       }
-      rafId = requestAnimationFrame(updateHitmarker);
+
+      // 2. Dynamic Recoil Spread Bloom on the 4 crosshair ticks
+      const spreadPx = Math.min(18, SceneState.weaponRecoil * 14);
+      if (tickLeftRef.current) tickLeftRef.current.style.transform = `translate(${-spreadPx.toFixed(1)}px, -50%)`;
+      if (tickRightRef.current) tickRightRef.current.style.transform = `translate(${spreadPx.toFixed(1)}px, -50%)`;
+      if (tickTopRef.current) tickTopRef.current.style.transform = `translate(-50%, ${-spreadPx.toFixed(1)}px)`;
+      if (tickBottomRef.current) tickBottomRef.current.style.transform = `translate(-50%, ${spreadPx.toFixed(1)}px)`;
+
+      // 3. Directional Damage Indicator Arc pointing toward attacker bearing
+      const arc = dmgArcRef.current;
+      if (arc) {
+        const dmgAge = now - SceneState.lastDamageTime;
+        if (SceneState.lastDamageTime > 0 && dmgAge >= 0 && dmgAge < 650) {
+          const alpha = Math.max(0, 1 - dmgAge / 650);
+          const playerYawRad = (useGameStore.getState().ptz.pan * Math.PI) / 180;
+          const relDeg = ((SceneState.lastDamageWorldAngle - playerYawRad) * 180) / Math.PI;
+          arc.style.opacity = alpha.toFixed(2);
+          arc.style.transform = `translate(-50%, -50%) rotate(${relDeg.toFixed(1)}deg)`;
+        } else if (arc.style.opacity !== '0') {
+          arc.style.opacity = '0';
+        }
+      }
+
+      rafId = requestAnimationFrame(update);
     };
-    rafId = requestAnimationFrame(updateHitmarker);
+    rafId = requestAnimationFrame(update);
     return () => cancelAnimationFrame(rafId);
   }, []);
 
@@ -71,6 +102,14 @@ export const Crosshair = () => {
           }`}
         />
 
+        {/* Directional Damage Indicator Arc (rotates toward attacker bearing) */}
+        <div
+          ref={dmgArcRef}
+          data-testid="damage-direction-arc"
+          style={{ opacity: 0 }}
+          className="absolute top-1/2 left-1/2 w-44 h-44 max-lg:w-32 max-lg:h-32 rounded-full border-t-[4px] border-t-amber-400 border-x-transparent border-b-transparent pointer-events-none drop-shadow-[0_0_10px_rgba(245,158,11,0.85)]"
+        />
+
         {/* Inner Tech Ring */}
         <div
           className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 max-lg:w-12 max-lg:h-12 border-t-2 border-b-2 ${
@@ -85,24 +124,28 @@ export const Crosshair = () => {
           } rounded-full shadow-[0_0_8px_currentColor]`}
         />
 
-        {/* Precision Crosshair Lines */}
+        {/* Dynamic Precision Crosshair Lines (expand with weaponRecoil) */}
         <div
-          className={`absolute top-1/2 -left-16 max-lg:-left-12 w-12 max-lg:w-8 h-[1px] -translate-y-1/2 ${
+          ref={tickLeftRef}
+          className={`absolute top-1/2 -left-16 max-lg:-left-12 w-12 max-lg:w-8 h-[1px] ${
             isTargeted ? 'bg-amber-400' : 'bg-cyan-400/75'
           }`}
         />
         <div
-          className={`absolute top-1/2 -right-16 max-lg:-right-12 w-12 max-lg:w-8 h-[1px] -translate-y-1/2 ${
+          ref={tickRightRef}
+          className={`absolute top-1/2 -right-16 max-lg:-right-12 w-12 max-lg:w-8 h-[1px] ${
             isTargeted ? 'bg-amber-400' : 'bg-cyan-400/75'
           }`}
         />
         <div
-          className={`absolute -top-16 max-lg:-top-12 left-1/2 w-[1px] h-12 max-lg:h-8 -translate-x-1/2 ${
+          ref={tickTopRef}
+          className={`absolute -top-16 max-lg:-top-12 left-1/2 w-[1px] h-12 max-lg:h-8 ${
             isTargeted ? 'bg-amber-400' : 'bg-cyan-400/75'
           }`}
         />
         <div
-          className={`absolute -bottom-16 max-lg:-bottom-12 left-1/2 w-[1px] h-12 max-lg:h-8 -translate-x-1/2 ${
+          ref={tickBottomRef}
+          className={`absolute -bottom-16 max-lg:-bottom-12 left-1/2 w-[1px] h-12 max-lg:h-8 ${
             isTargeted ? 'bg-amber-400' : 'bg-cyan-400/75'
           }`}
         />

@@ -68,9 +68,30 @@ const EARTH_DISHES = [
 export const EarthOpenFieldWorld = ({ theme }: { theme: MapTheme }) => {
   const skyMatRef = useRef<THREE.ShaderMaterial>(null);
   const rotorRefs = useRef<(THREE.Group | null)[]>([]);
-  const cloudRefs = useRef<(THREE.Group | null)[]>([]);
+  const cloudMeshRef = useRef<THREE.InstancedMesh>(null);
+  const mtnMeshRef = useRef<THREE.InstancedMesh>(null);
   const dishRefs = useRef<(THREE.Group | null)[]>([]);
   const flybyRef = useRef<THREE.Group>(null);
+  const cloudDummy = useMemo(() => new THREE.Object3D(), []);
+
+  useEffect(() => {
+    const mMesh = mtnMeshRef.current;
+    if (!mMesh) return;
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < EARTH_MOUNTAINS.length; i++) {
+      const m = EARTH_MOUNTAINS[i];
+      dummy.position.set(m.x, m.height / 2 - 1, m.z);
+      dummy.scale.set(m.radius, m.height, m.radius);
+      dummy.rotation.set(0, i * 0.7, 0);
+      dummy.updateMatrix();
+      mMesh.setMatrixAt(i, dummy.matrix);
+      col.set(m.shade);
+      mMesh.setColorAt(i, col);
+    }
+    mMesh.instanceMatrix.needsUpdate = true;
+    if (mMesh.instanceColor) mMesh.instanceColor.needsUpdate = true;
+  }, []);
 
   const skyShaderArgs = useMemo<THREE.ShaderMaterialParameters>(
     () => ({
@@ -103,13 +124,31 @@ export const EarthOpenFieldWorld = ({ theme }: { theme: MapTheme }) => {
       const r = rotorRefs.current[i];
       if (r) r.rotation.z -= dt * (1.8 + i * 0.22);
     }
-    for (let i = 0; i < cloudRefs.current.length; i++) {
-      const c = cloudRefs.current[i];
-      const cfg = EARTH_CLOUD_CLUSTERS[i];
-      if (!c || !cfg) continue;
-      const a = cfg.phase + t * cfg.speed;
-      c.position.x = Math.cos(a) * cfg.dist;
-      c.position.z = Math.sin(a) * cfg.dist + ARENA_CENTER_Z;
+    const cMesh = cloudMeshRef.current;
+    if (cMesh) {
+      for (let i = 0; i < EARTH_CLOUD_CLUSTERS.length; i++) {
+        const cfg = EARTH_CLOUD_CLUSTERS[i];
+        const a = cfg.phase + t * cfg.speed;
+        const cx = Math.cos(a) * cfg.dist;
+        const cz = Math.sin(a) * cfg.dist + ARENA_CENTER_Z;
+        const s = cfg.scale;
+        // 3 puffs per cloud cluster packed into 1 InstancedMesh (42 spheres -> 1 draw call)
+        cloudDummy.position.set(cx, cfg.y, cz);
+        cloudDummy.scale.setScalar(5.5 * s);
+        cloudDummy.updateMatrix();
+        cMesh.setMatrixAt(i * 3, cloudDummy.matrix);
+
+        cloudDummy.position.set(cx - 4.5 * s, cfg.y - 0.8 * s, cz + 0.8 * s);
+        cloudDummy.scale.setScalar(4.1 * s);
+        cloudDummy.updateMatrix();
+        cMesh.setMatrixAt(i * 3 + 1, cloudDummy.matrix);
+
+        cloudDummy.position.set(cx + 4.6 * s, cfg.y - 0.6 * s, cz - 0.6 * s);
+        cloudDummy.scale.setScalar(4.4 * s);
+        cloudDummy.updateMatrix();
+        cMesh.setMatrixAt(i * 3 + 2, cloudDummy.matrix);
+      }
+      cMesh.instanceMatrix.needsUpdate = true;
     }
     for (let i = 0; i < dishRefs.current.length; i++) {
       const d = dishRefs.current[i];
@@ -154,38 +193,17 @@ export const EarthOpenFieldWorld = ({ theme }: { theme: MapTheme }) => {
         </mesh>
       </group>
 
-      {/* 14 Drifting Puffy White Clouds */}
-      {EARTH_CLOUD_CLUSTERS.map((c, i) => (
-        <group
-          key={`cloud-${i}`}
-          ref={(el) => {
-            cloudRefs.current[i] = el;
-          }}
-          position={[c.x, c.y, c.z]}
-          scale={c.scale}
-        >
-          <mesh position={[0, 0, 0]}>
-            <sphereGeometry args={[5.5, 10, 10]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.86} fog={false} />
-          </mesh>
-          <mesh position={[-4.5, -0.8, 0.8]}>
-            <sphereGeometry args={[4.1, 10, 10]} />
-            <meshBasicMaterial color="#f8fafc" transparent opacity={0.82} fog={false} />
-          </mesh>
-          <mesh position={[4.6, -0.6, -0.6]}>
-            <sphereGeometry args={[4.4, 10, 10]} />
-            <meshBasicMaterial color="#f8fafc" transparent opacity={0.82} fog={false} />
-          </mesh>
-        </group>
-      ))}
+      {/* GPU-Instanced Drifting Clouds (42 spheres in 1 draw call) */}
+      <instancedMesh ref={cloudMeshRef} args={[undefined, undefined, EARTH_CLOUD_CLUSTERS.length * 3]} frustumCulled={false}>
+        <sphereGeometry args={[1, 10, 10]} />
+        <meshBasicMaterial color="#f8fafc" transparent opacity={0.84} fog={false} />
+      </instancedMesh>
 
-      {/* Distant Rolling Valley Mountain Ring */}
-      {EARTH_MOUNTAINS.map((m, i) => (
-        <mesh key={`mtn-${i}`} position={[m.x, m.height / 2 - 1, m.z]}>
-          <coneGeometry args={[m.radius, m.height, 7]} />
-          <meshStandardMaterial color={m.shade} roughness={0.92} metalness={0.02} />
-        </mesh>
-      ))}
+      {/* GPU-Instanced Rolling Valley Mountain Ring (24 mountains in 1 draw call) */}
+      <instancedMesh ref={mtnMeshRef} args={[undefined, undefined, EARTH_MOUNTAINS.length]} frustumCulled={false}>
+        <coneGeometry args={[1, 1, 7]} />
+        <meshStandardMaterial roughness={0.92} metalness={0.02} />
+      </instancedMesh>
 
       {/* 24 3D Forest Trees & Foliage Framing the Expanded Valley */}
       {EARTH_TREES.map((tr, i) => {

@@ -6,6 +6,7 @@ import { AmmoHUD } from './AmmoHUD';
 import { ControlsPanel } from './ControlsPanel';
 import { MainMenu } from './MainMenu';
 import { TopBar } from './TopBar';
+import { TacticalCombatOverlays } from './TacticalCombatOverlays';
 import { RoundTransition } from './RoundTransition';
 import { PauseMenu } from './PauseMenu';
 import { PowerSelection, ActivePowersBar } from './PowerSelection';
@@ -65,6 +66,7 @@ export const GameHUD = ({ touchControlsEnabled }: GameHUDProps) => {
               <>
                 <PTZOpticsOverlay />
                 <TopBar />
+                <TacticalCombatOverlays />
                 <ActivePowersBar />
                 <BossBar />
                 <WaveBanner />

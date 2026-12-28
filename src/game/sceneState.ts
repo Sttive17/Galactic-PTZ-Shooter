@@ -22,6 +22,13 @@ export interface TouchControlsState {
   sprint: boolean;
 }
 
+export interface CombatFeedEntry {
+  id: number;
+  text: string;
+  accent: 'cyan' | 'amber';
+  time: number;
+}
+
 export const PLAYER_EYE_HEIGHT = 2.0;
 export const PLAYER_START_POS = new THREE.Vector3(0, PLAYER_EYE_HEIGHT, 14);
 
@@ -59,6 +66,28 @@ export const SceneState = {
     SceneState.lastHitTime = performance.now();
     SceneState.lastHitCrit = isCrit;
     SceneState.lastHitKill = isKill;
+  },
+  lastDamageTime: 0,
+  lastDamageWorldAngle: 0,
+  recordIncomingDamage: (attackerX: number, attackerZ: number) => {
+    const dx = attackerX - SceneState.playerPosition.x;
+    const dz = attackerZ - SceneState.playerPosition.z;
+    SceneState.lastDamageWorldAngle = Math.atan2(dx, -dz);
+    SceneState.lastDamageTime = performance.now();
+  },
+  combatFeed: [] as CombatFeedEntry[],
+  combatFeedSeq: 0,
+  pushCombatFeed: (text: string, accent: 'cyan' | 'amber' = 'cyan') => {
+    SceneState.combatFeedSeq += 1;
+    SceneState.combatFeed.push({
+      id: SceneState.combatFeedSeq,
+      text,
+      accent,
+      time: performance.now(),
+    });
+    if (SceneState.combatFeed.length > 4) {
+      SceneState.combatFeed.shift();
+    }
   },
   stamina: 100,
   isExhausted: false,
@@ -113,6 +142,8 @@ export const SceneState = {
     SceneState.lastHitTime = 0;
     SceneState.lastHitCrit = false;
     SceneState.lastHitKill = false;
+    SceneState.lastDamageTime = 0;
+    SceneState.combatFeed = [];
     SceneState.stamina = 100;
     SceneState.isExhausted = false;
     SceneState.isSprintingNow = false;

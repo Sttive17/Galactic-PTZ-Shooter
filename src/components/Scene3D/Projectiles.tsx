@@ -1,6 +1,7 @@
 import { useEffect, useRef, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { SceneState } from '../../game/sceneState';
+import { ENEMY_REGISTRY } from '../../game/enemyRegistry';
 import { useGameStore } from '../../game/gameState';
 import { ARENA_CENTER_Z, ARENA_MAX_RADIUS, GAME_CONFIG } from '../../game/config';
 import { WEAPON_SPECS } from '../../game/weaponSpecs';
@@ -514,6 +515,14 @@ export const Projectiles = () => {
 
       storeState.registerHit(finalPoints);
       SceneState.recordHitFeedback(Boolean(killed.isBoss), true);
+      if (killed.isBoss) {
+        SceneState.pushCombatFeed(`JEFE NEUTRALIZADO +${finalPoints}`, 'amber');
+      } else if (killed.isGenerator) {
+        SceneState.pushCombatFeed(`GENERADOR DESTRUIDO +${finalPoints}`, 'amber');
+      } else if (!killed.isCrate) {
+        const label = killed.enemyType ? ENEMY_REGISTRY[killed.enemyType]?.label ?? 'HOSTIL' : 'HOSTIL';
+        SceneState.pushCombatFeed(`${label.toUpperCase()} +${finalPoints}`, 'cyan');
+      }
       SceneState.onTargetDestroyed(killed.id);
 
       if (killed.isBoss) {
@@ -773,6 +782,7 @@ export const Projectiles = () => {
         bp.hiddenSynced = true;
         bossProjUpdated = true;
         storeState.damagePlayer(bp.damage);
+        SceneState.recordIncomingDamage(bp.position.x, bp.position.z);
         storeState.addCameraShake(0.45);
         playSound('hit');
         continue;
